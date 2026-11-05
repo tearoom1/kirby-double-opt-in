@@ -9,8 +9,8 @@ Why: the embeddable forms of many newsletter services fix the groups per form, s
 1. The form posts email, chosen lists and extra fields to `/double-opt-in/subscribe`.
 2. The plugin checks the honeypot and the minimum fill-in time, validates the input and stores the signup as a pending entry with a single-use token, outside the content folder.
 3. It sends a confirmation mail through Kirby's mailer, in the visitor's language.
-4. The link in the mail opens a page with a confirm button. Only the button confirms, so mail scanners that open links cannot subscribe anyone.
-5. On confirmation, the plugin maps lists to provider groups and fields to provider field keys, calls the provider and deletes the pending entry.
+4. The link in the mail leads back to the page with the form (`?doi_confirm=<token>#newsletter`). There the snippet confirms in the background as soon as the page loads and shows the result in the site's layout; the visitor clicks nothing. Mail scanners fetch links but run no JavaScript, so they never confirm. Without JavaScript the page shows one confirm button instead.
+5. On confirmation, the plugin maps lists to provider groups and fields to provider field keys, calls the provider and deletes the pending entry. A second click on the link says "already confirmed".
 
 Pending entries expire after 7 days (configurable) and are cleaned up on every signup, or with a CLI command.
 
@@ -95,11 +95,42 @@ While you build the form, use the dry-run provider. It writes confirmed signups 
 - With JavaScript, the bundled script sends the form in the background: no page load, the button is disabled while sending, the message appears in the status line (a live region), and field errors appear below their fields. Focus moves to the first invalid field, or to the message.
 - After a successful signup only the message stays; the form is removed.
 - Without JavaScript, the form posts normally and the visitor lands back on the same page with `?doi=sent` (or `invalid`, `failed`). The snippet then shows the message, hides the form after `sent`, and shows the field errors after `invalid`.
-- The plugin ships no CSS. Style the classes `doi` (wrapper), `doi-status` and `doi-status--{state}`, `doi-form`, `doi-field`, `doi-error`, `doi-lists`, `doi-list` and `doi-submit`. The status line is empty until there is a message, so `.doi-status:empty { display: none; }` hides it. Invalid controls carry `aria-invalid="true"`; the honeypot sits in a `hidden` wrapper.
+- The same snippet is where the confirmation link lands. It shows "Confirming your subscription …", then "Thank you, your subscription is confirmed." (or already confirmed, link no longer valid, try again later). Opening the page never confirms on the server; only the script's background request or the button does. For an expired link the form is shown again.
 
-The script is served from the plugin's assets (`/media/plugins/tearoom1/double-opt-in/…/double-opt-in.js`) and printed once per page. Turn it off with `'script' => false` if you bundle your own; the JSON answer below has everything it needs.
+The script and the stylesheet are served from the plugin's assets (`/media/plugins/tearoom1/double-opt-in/…`) and printed once per page. Turn the script off with `'script' => false` if you bundle your own; the JSON answers below have everything it needs. Without the script, links still work through the confirm button.
 
-Copy `snippets/form.php` to `site/snippets/double-opt-in/form.php` to change the markup. Keep the `data-doi` wrapper with its status line, the hidden fields `doi_lang`, `doi_return`, `doi_anchor`, `doi_time` and the honeypot.
+Copy `snippets/form.php` to `site/snippets/double-opt-in/form.php` to change the markup. Keep the `data-doi` wrapper with its status line, the `doi-confirm` form, the hidden fields `doi_lang`, `doi_return`, `doi_anchor`, `doi_time` and the honeypot.
+
+### Styles
+
+The default stylesheet (`assets/double-opt-in.css`) lays the form out as one column: labels above fields, the list choice as a fieldset with its legend and one checkbox per line, and an outlined button. Colours follow the site's text colour, so light and dark themes work without changes. Text fields use zero-specificity selectors, so your own field styles win.
+
+Adjust it with custom properties on `.doi`:
+
+| Property | Default | Use |
+|---|---|---|
+| `--doi-space` | `1.25rem` | Space between fields |
+| `--doi-space-small` | `0.5rem` | Label to field, between checkboxes |
+| `--doi-radius` | `0.375rem` | Corners of fields and button |
+| `--doi-border` | text colour at 35 % | Field borders |
+| `--doi-accent` | `currentColor` | Checkboxes and focus ring |
+| `--doi-error` | red mixed with the text colour | Error messages |
+| `--doi-label-weight` | `500` | Labels, legend, button |
+| `--doi-small` | `0.875em` | Error messages |
+| `--doi-button-bg` | `transparent` | Button background; set it for a filled button |
+| `--doi-button-text` | `currentColor` | Button text |
+| `--doi-button-border` | `currentColor` | Button border |
+
+```css
+.doi {
+  --doi-accent: #2f5d50;
+  --doi-button-bg: #2f5d50;
+  --doi-button-text: #fff;
+  --doi-button-border: #2f5d50;
+}
+```
+
+Or turn it off with `'styles' => false` and style the classes yourself: `doi` (wrapper), `doi-status` and `doi-status--{state}` (empty until there is a message), `doi-form`, `doi-field`, `doi-error`, `doi-lists`, `doi-list`, `doi-submit` and `doi-confirm`. Invalid controls carry `aria-invalid="true"`; the honeypot sits in a `hidden` wrapper.
 
 ### Your own JavaScript
 
@@ -110,6 +141,8 @@ Post the same fields with `Accept: application/json` and you get JSON instead of
 ```
 
 Status codes: 200 for `sent`, 422 for `invalid`, 500 for `failed`.
+
+To confirm a link yourself, POST to `/double-opt-in/confirm/<token>` with `Accept: application/json`. The answer has the same shape; states are `confirmed`, `already` (200), `expired` (410) and `failed` (503).
 
 ## Options
 
@@ -134,8 +167,9 @@ All options live under `tearoom1.double-opt-in`.
 | `storage` | see below | Folder for pending signups |
 | `route` | `'double-opt-in'` | Path prefix of the plugin routes |
 | `script` | `true` | Print the bundled script that sends the form in the background |
-| `confirmStep` | `'button'` | `'button'`: the link shows a confirm button; `'direct'`: opening the link confirms |
-| `page` | `null` | Page ID for the final states (`?doi=confirmed`, `expired`, `failed`) instead of the plugin's own page |
+| `styles` | `true` | Print the bundled default stylesheet |
+| `confirmStep` | `'button'` | Only for the fallback page (see below): `'button'` shows a confirm button, `'direct'` confirms when the link opens |
+| `page` | `null` | Page ID that receives the final states of the no-JavaScript button (`?doi=confirmed`, …) instead of the form's own page |
 | `language` | `'en'` | Language of single-language sites (`de`, `en`, `it` are included) |
 | `texts` | `[]` | Text overrides, see [Texts](#texts-and-languages) |
 
@@ -254,7 +288,7 @@ The mail uses the templates `emails/double-opt-in/confirm` (text) and `emails/do
 
 ### Confirmation page
 
-The link and the result open a small standalone page (`snippets/page.php`). To use your site's layout, copy it to `site/snippets/double-opt-in/page.php`; keep the form with the button for the `confirm` state. Or set `page` to a page of your site and show the result there with `snippet('double-opt-in/status')`.
+Normally there is none: the link leads back to the form's page. Only when the signup came without a page to return to (a Uniform form without `returnUrl`, or your own JavaScript without `doi_return`), the link opens a small standalone page with a confirm button (`snippets/page.php`). To use your site's layout there, copy it to `site/snippets/double-opt-in/page.php` and keep the form with the button for the `confirm` state.
 
 ## Uniform
 
@@ -273,9 +307,19 @@ if ($kirby->request()->is('POST')) {
         'lists'      => ['news'],    // offered list keys, default all
         'emailField' => 'email',     // default 'email'
         'listsField' => 'lists',     // default 'lists' (checkboxes named lists[])
+        'returnUrl'  => $page->url(), // the confirmation link comes back here
+        'anchor'     => 'newsletter', // and scrolls to this element
     ]);
 }
 ```
+
+With `returnUrl`, place the confirmation part on that page, where the link lands:
+
+```php
+<?php snippet('double-opt-in/confirm', ['id' => 'newsletter']) ?>
+```
+
+It shows nothing unless the page was opened from a confirmation link. Without `returnUrl`, the link opens the plugin's fallback page.
 
 ## Hooks
 
@@ -295,9 +339,10 @@ if ($kirby->request()->is('POST')) {
 - Pending signups hold the email address, chosen lists, extra fields, language and return URL. Nothing else, no IP address.
 - They live in `storage/double-opt-in` if your site defines a `storage` root, else in `site/cache/double-opt-in`. The folder gets a `.htaccess` (`Require all denied`) and a `.gitignore`. Kirby's cache flush does not touch it.
 - Files are named by the SHA-256 hash of the token; the token itself is never stored.
-- Tokens are single-use and expire after `expiry` days.
+- Tokens are single-use and expire after `expiry` days. After a confirmation, a small marker (token hash, time, return URL, language, no address) remembers it until the expiry, so a second click says "already confirmed".
+- Opening the link never confirms by itself: the form page confirms through a background request from its script, or through the button without JavaScript. Link scanners do neither. After confirming, the script removes the token from the address bar.
 - Return URLs are limited to your own site.
-- The confirmation page sends `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`.
+- The fallback confirmation page sends `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`. On your own form page, the token is in the address until the script removes it; browsers send only the origin to other sites by default.
 - Spam submissions get the same answer as real ones.
 
 Delete expired entries from a cron job, if you want them gone without waiting for the next signup:

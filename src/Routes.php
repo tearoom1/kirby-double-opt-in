@@ -8,9 +8,11 @@ use Kirby\Http\Response;
 /**
  * Plugin routes:
  * POST {prefix}/subscribe       signup form target
- * GET  {prefix}/confirm/{token} link from the mail, shows the confirm button
- * POST {prefix}/confirm/{token} the button, hands the signup to the provider
- * GET  {prefix}/status/{state}  the result after a redirect, safe to reload
+ * POST {prefix}/confirm/{token} hands the signup to the provider: JSON for the
+ *                               form page's script, else a redirect back to it
+ * GET  {prefix}/confirm/{token} fallback link when the form page is unknown,
+ *                               shows a confirm button
+ * GET  {prefix}/status/{state}  result of that fallback, safe to reload
  */
 class Routes
 {
@@ -32,7 +34,7 @@ class Routes
                 'action'  => fn (string $token) => Routes::confirm($token),
             ],
             [
-                'pattern' => $prefix . '/status/(confirmed|expired|failed)',
+                'pattern' => $prefix . '/status/(confirmed|already|expired|failed)',
                 'method'  => 'GET',
                 'action'  => fn (string $state) => Routes::status($state),
             ],
@@ -68,13 +70,7 @@ class Routes
             $query['doi_fields'] = implode(',', array_keys($result->errors));
         }
 
-        $anchor = (string)($input['doi_anchor'] ?? '');
-        $anchor = preg_match('/^[A-Za-z][\w-]{0,63}$/', $anchor) === 1 ? '#' . $anchor : '';
-
-        $url = strtok($target, '#');
-        $url .= (str_contains($url, '?') ? '&' : '?') . http_build_query($query) . $anchor;
-
-        return Response::redirect($url, 303);
+        return Response::redirect($optIn->withQuery($optIn->absoluteUrl($target), $query, $optIn->safeAnchor($input['doi_anchor'] ?? null)), 303);
     }
 
     public static function confirm(string $token): Response
@@ -94,7 +90,23 @@ class Routes
             return static::page($optIn, new Result('confirm', returnUrl: $signup->returnUrl, language: $signup->language), $token, $signup);
         }
 
-        return static::finish($optIn, $optIn->confirm($token));
+        $result = $optIn->confirm($token);
+
+        // The form page confirms in the background and shows the answer itself
+        if (static::wantsJson() === true) {
+            $status = match ($result->state) {
+                'expired' => 410,
+                'failed'  => 503,
+                default   => 200,
+            };
+
+            return Response::json([
+                ...$result->toArray(),
+                'message' => $optIn->texts->get('state.' . $result->state, $result->language),
+            ], $status);
+        }
+
+        return static::finish($optIn, $result);
     }
 
     public static function status(string $state): Response
@@ -111,8 +123,8 @@ class Routes
     }
 
     /**
-     * Redirects a final state to the `page` option or the status route,
-     * so reloading the result never posts the confirmation again
+     * Redirects a final state to the `page` option, the form's own page
+     * or the status route, so reloading never posts the confirmation again
      */
     protected static function finish(OptIn $optIn, Result $result): Response
     {
@@ -124,11 +136,11 @@ class Routes
             return Response::redirect($page->url($kirby->multilang() ? $language : null) . '?doi=' . $result->state, 303);
         }
 
-        $query = ['lang' => $language];
-
         if ($result->returnUrl !== null) {
-            $query['return'] = $result->returnUrl;
+            return Response::redirect($optIn->withQuery($optIn->absoluteUrl($result->returnUrl), ['doi' => $result->state], $result->anchor), 303);
         }
+
+        $query = ['lang' => $language];
 
         return Response::redirect($optIn->url('status/' . $result->state) . '?' . http_build_query($query), 303);
     }

@@ -57,17 +57,19 @@ Kirby::plugin('tearoom1/double-opt-in', [
         'secret'        => null,          // signing secret, default a random one in the storage folder
         'storage'       => null,          // folder for pending signups, default storage/ or cache/ root + /double-opt-in
         'route'         => 'double-opt-in',
-        'script'        => true,          // send the form in the background with the bundled script
-        'confirmStep'   => 'button',      // 'button': the link shows a confirm button; 'direct': the link confirms
-        'page'          => null,          // page ID for the final states instead of the plugin page
+        'script'        => true,          // bundled script: sends the form and confirms links in the background
+        'styles'        => true,          // bundled default stylesheet for the form
+        'confirmStep'   => 'button',      // fallback page without a form page: 'button' or 'direct' (the link confirms)
+        'page'          => null,          // page ID for the final states instead of the form's own page
         'language'      => 'en',          // language of single-language sites
         'texts'         => [],            // per-site text overrides: [lang => [key => text]] or [key => [lang => text]]
     ],
     'routes' => fn (Kirby $kirby) => Routes::all($kirby),
     'snippets' => [
-        'double-opt-in/form'   => __DIR__ . '/snippets/form.php',
-        'double-opt-in/status' => __DIR__ . '/snippets/status.php',
-        'double-opt-in/page'   => __DIR__ . '/snippets/page.php',
+        'double-opt-in/form'    => __DIR__ . '/snippets/form.php',
+        'double-opt-in/confirm' => __DIR__ . '/snippets/confirm.php',
+        'double-opt-in/status'  => __DIR__ . '/snippets/status.php',
+        'double-opt-in/page'    => __DIR__ . '/snippets/page.php',
     ],
     'templates' => [
         'emails/double-opt-in/confirm'      => __DIR__ . '/templates/emails/confirm.text.php',

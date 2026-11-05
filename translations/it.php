@@ -18,6 +18,8 @@ return [
     $p . 'state.failed'         => 'Qualcosa non ha funzionato. La preghiamo di riprovare più tardi.',
     $p . 'state.confirmed'      => 'Grazie, la Sua iscrizione è confermata.',
     $p . 'state.expired'        => 'Questo link di conferma non è più valido. La preghiamo di iscriversi di nuovo.',
+    $p . 'state.confirming'    => 'Conferma dell\'iscrizione in corso …',
+    $p . 'state.already'       => 'La Sua iscrizione è già confermata.',
 
     $p . 'error.email'          => 'Inserisca un indirizzo e-mail valido.',
     $p . 'error.lists'          => 'Scelga almeno una newsletter.',
@@ -31,6 +33,8 @@ return [
     $p . 'page.confirmed.text'  => 'La Sua iscrizione è confermata.',
     $p . 'page.expired.title'   => 'Link non più valido',
     $p . 'page.expired.text'    => 'Questo link di conferma è scaduto o è già stato usato. La preghiamo di iscriversi di nuovo.',
+    $p . 'page.already.title'  => 'Già confermata',
+    $p . 'page.already.text'   => 'La Sua iscrizione è già confermata.',
     $p . 'page.failed.title'    => 'Non ancora confermata',
     $p . 'page.failed.text'     => 'Al momento non è stato possibile salvare l\'iscrizione. La preghiamo di riaprire più tardi il link dell\'e-mail.',
     $p . 'page.back'            => 'Torna al sito',

@@ -18,6 +18,8 @@ return [
     $p . 'state.failed'         => 'Etwas hat nicht geklappt. Bitte versuchen Sie es später noch einmal.',
     $p . 'state.confirmed'      => 'Danke, Ihre Anmeldung ist bestätigt.',
     $p . 'state.expired'        => 'Dieser Bestätigungslink gilt nicht mehr. Bitte melden Sie sich noch einmal an.',
+    $p . 'state.confirming'    => 'Ihre Anmeldung wird bestätigt …',
+    $p . 'state.already'       => 'Ihre Anmeldung ist bereits bestätigt.',
 
     $p . 'error.email'          => 'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
     $p . 'error.lists'          => 'Bitte wählen Sie mindestens einen Newsletter.',
@@ -31,6 +33,8 @@ return [
     $p . 'page.confirmed.text'  => 'Ihre Anmeldung ist bestätigt.',
     $p . 'page.expired.title'   => 'Link nicht mehr gültig',
     $p . 'page.expired.text'    => 'Dieser Bestätigungslink ist abgelaufen oder wurde schon verwendet. Bitte melden Sie sich noch einmal an.',
+    $p . 'page.already.title'  => 'Bereits bestätigt',
+    $p . 'page.already.text'   => 'Ihre Anmeldung ist bereits bestätigt.',
     $p . 'page.failed.title'    => 'Noch nicht bestätigt',
     $p . 'page.failed.text'     => 'Ihre Anmeldung konnte gerade nicht gespeichert werden. Bitte öffnen Sie den Link aus der E-Mail später noch einmal.',
     $p . 'page.back'            => 'Zurück zur Website',

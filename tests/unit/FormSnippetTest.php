@@ -97,6 +97,103 @@ class FormSnippetTest extends TestCase
         $this->assertStringNotContainsString('doi-error', $this->render(['doi_fields' => 'email']));
     }
 
+    public function testListsAreOneCheckboxPerLineWithALabel(): void
+    {
+        $html = $this->render();
+
+        $this->assertStringContainsString('<legend>Which newsletters would you like to receive?</legend>', $html);
+        $this->assertMatchesRegularExpression('!<div class="doi-list">\s*<input type="checkbox" id="nl-list-news" name="lists\[\]" value="news">\s*<label for="nl-list-news">News</label>\s*</div>!', $html);
+        $this->assertStringContainsString('<label for="nl-list-events">Events</label>', $html);
+        $this->assertStringContainsString('<button type="submit" class="doi-submit">Subscribe</button>', $html);
+    }
+
+    public function testIncludesTheStylesheetOncePerPage(): void
+    {
+        $first = $this->render();
+        $this->assertMatchesRegularExpression('!<link rel="stylesheet" href="[^"]*/double-opt-in\.css">!', $first);
+        $this->assertFileExists(__DIR__ . '/../../assets/double-opt-in.css');
+
+        $second = html_entity_decode(\Kirby\Cms\App::instance()->snippet('double-opt-in/form', ['id' => 'nl2'], true));
+        $this->assertStringNotContainsString('<link', $second);
+    }
+
+    public function testTheStylesheetCanBeTurnedOff(): void
+    {
+        $this->assertStringNotContainsString('<link', $this->render([], ['styles' => false]));
+    }
+
+    public function testAConfirmationLinkShowsOnlyTheConfirmStep(): void
+    {
+        $token = $this->pending();
+        $html  = $this->render(['doi_confirm' => $token]);
+
+        $this->assertStringContainsString('<form class="doi-confirm" method="post" action="https://example.com/double-opt-in/confirm/' . $token . '" data-doi-confirm>', $html);
+        $this->assertStringContainsString('data-doi-confirming="Confirming your subscription …"', $html);
+        $this->assertStringNotContainsString('<form class="doi-form"', $html);
+        $this->assertStringContainsString('<script', $html);
+
+        // The button is only there without JavaScript
+        $this->assertMatchesRegularExpression('!<noscript>.*<li>News</li>.*<button type="submit" class="doi-submit">Confirm subscription</button>\s*</noscript>!s', $html);
+    }
+
+    public function testRenderingTheLinkNeverConfirms(): void
+    {
+        $token = $this->pending();
+        $this->render(['doi_confirm' => $token]);
+        $this->render(['doi_confirm' => $token]);
+
+        $this->assertSame([], $this->subscribed);
+        $this->assertSame('pending', \TearoomOne\DoubleOptIn\OptIn::for()->check($token));
+    }
+
+    public function testAnUsedLinkSaysAlreadyConfirmed(): void
+    {
+        $token = $this->pending();
+        (new \TearoomOne\DoubleOptIn\OptIn(\Kirby\Cms\App::instance()))->confirm($token);
+
+        $html = $this->render(['doi_confirm' => $token]);
+
+        $this->assertStringContainsString('doi-status--already', $html);
+        $this->assertStringContainsString('Your subscription is already confirmed.', $html);
+        $this->assertStringNotContainsString('<form', $html);
+    }
+
+    public function testAnUnknownLinkSaysExpiredAndOffersTheForm(): void
+    {
+        $html = $this->render(['doi_confirm' => str_repeat('d', 64)]);
+
+        $this->assertStringContainsString('doi-status--expired', $html);
+        $this->assertStringContainsString('<form class="doi-form"', $html);
+        $this->assertStringNotContainsString('class="doi-confirm"', $html);
+    }
+
+    public function testTheConfirmSnippetShowsNothingWithoutALink(): void
+    {
+        $app = $this->app([], ['request' => ['method' => 'GET']]);
+
+        $this->assertSame('', trim($app->snippet('double-opt-in/confirm', [], true)));
+    }
+
+    public function testTheConfirmSnippetShowsTheConfirmStep(): void
+    {
+        $token = $this->pending();
+        $app   = $this->app([], ['request' => ['method' => 'GET', 'query' => ['doi_confirm' => $token]]]);
+        $html  = $app->snippet('double-opt-in/confirm', ['id' => 'nl'], true);
+
+        $this->assertStringContainsString('class="doi-confirm"', $html);
+        $this->assertStringNotContainsString('doi-form', $html);
+    }
+
+    /**
+     * A pending signup in the test storage, with its token
+     */
+    protected function pending(): string
+    {
+        $optIn = new \TearoomOne\DoubleOptIn\OptIn($this->app());
+
+        return $optIn->store->create(new \TearoomOne\DoubleOptIn\Signup('ada@example.org', ['news'], ['place' => 'Bern'], 'en', '/newsletter', time(), 'nl'));
+    }
+
     public function testTheClassGoesOnTheWrapper(): void
     {
         $this->assertStringContainsString('class="doi signup"', $this->render([], [], ['class' => 'signup']));

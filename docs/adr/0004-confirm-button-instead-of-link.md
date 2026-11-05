@@ -1,6 +1,6 @@
 # 0004 Confirm button instead of a confirming link
 
-Status: Proposed, 2026-11-05
+Status: Superseded by [0006](0006-confirm-on-the-form-page.md), 2026-11-05
 
 ## Options
 

@@ -1,0 +1,160 @@
+/*
+ * Kirby Double Opt-in: default styles for the form.
+ * Turn them off with 'styles' => false, or adjust the custom properties
+ * on .doi. Colours follow the text colour, so light and dark themes work.
+ * Text fields use zero-specificity selectors, so the site's own field
+ * styles win; layout, lists and the button use single classes, so element
+ * resets (button { background: none }) do not flatten them.
+ */
+
+.doi {
+  --doi-space: 1.25rem;
+  --doi-space-small: 0.5rem;
+  --doi-radius: 0.375rem;
+  --doi-border: color-mix(in srgb, currentColor 35%, transparent);
+  --doi-accent: currentColor;
+  --doi-error: color-mix(in srgb, #d93025 60%, currentColor);
+  --doi-label-weight: 500;
+  --doi-small: 0.875em;
+  --doi-button-bg: transparent;
+  --doi-button-text: currentColor;
+  --doi-button-border: currentColor;
+
+  display: grid;
+  gap: var(--doi-space);
+}
+
+/* Status line: empty until there is a message */
+.doi-status {
+  margin: 0;
+}
+
+.doi-status:empty {
+  display: none;
+}
+
+.doi-status:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.doi-status--invalid,
+.doi-status--failed,
+.doi-status--expired {
+  color: var(--doi-error);
+}
+
+/* Form and fields */
+.doi-form,
+.doi-confirm {
+  display: grid;
+  gap: var(--doi-space);
+  margin: 0;
+}
+
+.doi-field {
+  display: grid;
+  gap: var(--doi-space-small);
+}
+
+.doi-field > label,
+.doi-lists > legend {
+  font-weight: var(--doi-label-weight);
+}
+
+:where(.doi) :where(input[type="email"], input[type="text"], input[type="tel"], input[type="url"]) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6em 0.75em;
+  border: 1px solid var(--doi-border);
+  border-radius: var(--doi-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.doi-error {
+  margin: 0;
+  color: var(--doi-error);
+  font-size: var(--doi-small);
+}
+
+/* List choice: one checkbox per line, label aligned with the box */
+.doi-lists {
+  display: grid;
+  gap: var(--doi-space-small);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.doi-lists > legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 calc(var(--doi-space-small) / 2);
+  padding: 0;
+}
+
+.doi-list {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+}
+
+.doi-list > input {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+  /* Centred on the first line of the label */
+  margin: 0.25em 0 0;
+  margin-top: calc((1lh - 1.05em) / 2);
+  accent-color: var(--doi-accent);
+}
+
+.doi-list > label {
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+/* The button */
+.doi-submit {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.6em 1.25em;
+  border: 1px solid var(--doi-button-border);
+  border-radius: var(--doi-radius);
+  background: var(--doi-button-bg);
+  color: var(--doi-button-text);
+  font: inherit;
+  font-weight: var(--doi-label-weight);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.doi-submit:hover {
+  background: color-mix(in srgb, var(--doi-button-bg) 88%, var(--doi-button-text));
+}
+
+.doi-submit:focus-visible,
+.doi-list > input:focus-visible {
+  outline: 2px solid var(--doi-accent);
+  outline-offset: 2px;
+}
+
+.doi-submit:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Confirm button without JavaScript */
+.doi-confirm noscript {
+  display: grid;
+  gap: var(--doi-space);
+}
+
+.doi-confirm ul,
+.doi-confirm p {
+  margin: 0;
+}

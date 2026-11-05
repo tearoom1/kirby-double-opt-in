@@ -9,8 +9,9 @@ Kirby 5 plugin: newsletter signup with double opt-in, lists chosen by the visito
 - A provider only receives confirmed subscribers (`Subscriber`), never form input. Visitors send list keys, never provider groups.
 - Pending signups and the secret stay outside `content/` and out of Git. Never log or commit email addresses from tests or demos.
 - Interface strings live in `translations/*.php` with the `tearoom1.double-opt-in.` prefix and exist in every shipped language (a test checks it).
-- No browser `title` tooltips, no CSS shipped for the form; the standalone page keeps its own small inline style.
-- The form works without JavaScript; `assets/double-opt-in.js` only enhances it, without dependencies.
+- No browser `title` tooltips. Form styles live only in `assets/double-opt-in.css`, switchable with the `styles` option and adjustable through `--doi-*` custom properties; colours follow the text colour so light and dark work. The fallback page keeps its own small inline style.
+- The form and the confirmation work without JavaScript; `assets/double-opt-in.js` only enhances them, without dependencies.
+- Rendering a page never confirms a token; only a POST to the confirm route does (ADR 0006).
 - New packages, also dev packages, need Mathis' OK.
 - Code, docs, commits and GitHub texts in English.
 

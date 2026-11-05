@@ -25,7 +25,8 @@ class OptInTest extends TestCase
         $this->assertStringContainsString('Example Site', $mail->subject());
         $this->assertStringContainsString('News', $mail->body()->text());
         $this->assertStringContainsString('Events', $mail->body()->text());
-        $this->assertStringContainsString('https://example.com/double-opt-in/confirm/', $mail->body()->html());
+        // The link leads back to the page with the form
+        $this->assertMatchesRegularExpression('!https://example\.com/newsletter\?doi_confirm=[a-f0-9]{64}!', $mail->body()->text());
 
         // Nothing reaches the provider before the confirmation
         $this->assertSame([], $this->subscribed);
@@ -57,8 +58,79 @@ class OptInTest extends TestCase
         $token = $this->tokenFromLastMail();
 
         $this->assertSame('confirmed', $optIn->confirm($token)->state);
-        $this->assertSame('expired', $optIn->confirm($token)->state);
+
+        // A second click is recognised, but nothing is sent again
+        $again = $optIn->confirm($token);
+        $this->assertSame('already', $again->state);
+        $this->assertTrue($again->ok());
         $this->assertCount(1, $this->subscribed);
+    }
+
+    public function testTheConfirmationMarkerHoldsNoPersonalData(): void
+    {
+        $optIn = $this->optIn();
+        $optIn->request($this->validInput(), ['returnUrl' => '/newsletter', 'anchor' => 'nl']);
+        $optIn->confirm($this->tokenFromLastMail());
+
+        $markers = glob($optIn->store->root() . '/*.done');
+        $this->assertCount(1, $markers);
+        $this->assertStringNotContainsString('ada@example.org', file_get_contents($markers[0]));
+        $this->assertStringNotContainsString('Bern', file_get_contents($markers[0]));
+    }
+
+    public function testOldConfirmationMarkersExpire(): void
+    {
+        $optIn = $this->optIn();
+        $optIn->request($this->validInput());
+        $token = $this->tokenFromLastMail();
+        $optIn->confirm($token);
+
+        // Age the marker beyond the expiry
+        $marker = glob($optIn->store->root() . '/*.done')[0];
+        file_put_contents($marker, json_encode(['confirmedAt' => time() - 8 * 86400]));
+
+        $this->assertSame('expired', $optIn->confirm($token)->state);
+        $optIn->cleanup();
+        $this->assertSame([], glob($optIn->store->root() . '/*.done'));
+    }
+
+    public function testCheckLooksWithoutConfirming(): void
+    {
+        $optIn = $this->optIn();
+        $optIn->request($this->validInput());
+        $token = $this->tokenFromLastMail();
+
+        $this->assertSame('pending', $optIn->check($token));
+        $this->assertSame('pending', $optIn->check($token));
+        $this->assertSame([], $this->subscribed);
+
+        $optIn->confirm($token);
+        $this->assertSame('already', $optIn->check($token));
+        $this->assertSame('expired', $optIn->check(str_repeat('b', 64)));
+    }
+
+    public function testTheLinkCarriesTheAnchor(): void
+    {
+        $optIn = $this->optIn();
+        $optIn->request($this->validInput(), ['returnUrl' => 'https://example.com/de/kurse?x=1', 'anchor' => 'signup']);
+
+        $this->assertMatchesRegularExpression('!https://example\.com/de/kurse\?x=1&doi_confirm=[a-f0-9]{64}#signup!', end(Email::$emails)->body()->text());
+    }
+
+    public function testWithoutAFormPageTheLinkUsesThePluginPage(): void
+    {
+        $optIn = $this->optIn();
+        $optIn->request($this->validInput());
+
+        $this->assertMatchesRegularExpression('!https://example\.com/double-opt-in/confirm/[a-f0-9]{64}!', end(Email::$emails)->body()->text());
+    }
+
+    public function testInvalidAnchorsAreDropped(): void
+    {
+        $optIn = $this->optIn();
+        $optIn->request($this->validInput(), ['returnUrl' => '/newsletter', 'anchor' => '"><x']);
+
+        $this->assertMatchesRegularExpression('!/newsletter\?doi_confirm=[a-f0-9]{64}\s!', end(Email::$emails)->body()->text());
     }
 
     public function testAnExpiredLinkIsRejectedAndRemoved(): void

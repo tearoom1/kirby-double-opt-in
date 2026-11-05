@@ -45,7 +45,7 @@ class RoutesTest extends TestCase
             'doi_return' => '/newsletter',
         ]));
 
-        $this->assertSame('/newsletter?doi=invalid&doi_fields=email', $response->header('Location'));
+        $this->assertSame('https://example.com/newsletter?doi=invalid&doi_fields=email', $response->header('Location'));
     }
 
     public function testForeignReturnUrlsFallBackToTheHomePage(): void
@@ -91,14 +91,44 @@ class RoutesTest extends TestCase
         $this->assertSame([], $this->subscribed);
     }
 
-    public function testTheButtonConfirmsAndRedirectsToTheStatus(): void
+    public function testTheNoScriptButtonConfirmsAndGoesBackToTheFormPage(): void
     {
         $token    = $this->pendingToken();
         $response = $this->post('double-opt-in/confirm/' . $token);
 
         $this->assertSame(303, $response->code());
-        $this->assertSame('https://example.com/double-opt-in/status/confirmed?lang=en&return=%2Fnewsletter', $response->header('Location'));
+        $this->assertSame('https://example.com/newsletter?doi=confirmed#nl', $response->header('Location'));
         $this->assertCount(1, $this->subscribed);
+    }
+
+    public function testTheScriptGetsJsonForTheConfirmation(): void
+    {
+        $token = $this->pendingToken();
+
+        $_SERVER['HTTP_ACCEPT'] = 'application/json';
+
+        try {
+            $first  = $this->post('double-opt-in/confirm/' . $token);
+            $second = $this->post('double-opt-in/confirm/' . $token);
+            $wrong  = $this->post('double-opt-in/confirm/' . str_repeat('c', 64));
+        } finally {
+            unset($_SERVER['HTTP_ACCEPT']);
+        }
+
+        $this->assertSame(200, $first->code());
+        $this->assertSame(['ok' => true, 'state' => 'confirmed', 'errors' => [], 'message' => 'Thank you, your subscription is confirmed.'], json_decode($first->body(), true));
+        $this->assertSame('already', json_decode($second->body(), true)['state']);
+        $this->assertSame(410, $wrong->code());
+        $this->assertSame('expired', json_decode($wrong->body(), true)['state']);
+        $this->assertCount(1, $this->subscribed);
+    }
+
+    public function testWithoutAFormPageTheFallbackStatusPageIsUsed(): void
+    {
+        (new OptIn($this->app()))->request($this->validInput(['lists' => ['news']]));
+        $response = $this->post('double-opt-in/confirm/' . $this->tokenFromLastMail());
+
+        $this->assertSame('https://example.com/double-opt-in/status/confirmed?lang=en', $response->header('Location'));
     }
 
     public function testTheStatusPageCanBeReloaded(): void
@@ -109,6 +139,8 @@ class RoutesTest extends TestCase
         $this->assertSame(200, $response->code());
         $this->assertStringContainsString('Your subscription is confirmed.', $body);
         $this->assertStringContainsString('href="/newsletter"', $body);
+
+        $this->assertStringContainsString('Already confirmed', $this->get('double-opt-in/status/already')->body());
     }
 
     public function testTheStatusPageIgnoresForeignReturnUrls(): void
@@ -176,7 +208,7 @@ class RoutesTest extends TestCase
      */
     protected function pendingToken(): string
     {
-        (new OptIn($this->app()))->request($this->validInput(['lists' => ['news']]), ['returnUrl' => '/newsletter']);
+        (new OptIn($this->app()))->request($this->validInput(['lists' => ['news']]), ['returnUrl' => '/newsletter', 'anchor' => 'nl']);
 
         return $this->tokenFromLastMail();
     }

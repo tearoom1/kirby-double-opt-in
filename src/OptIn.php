@@ -54,12 +54,13 @@ class OptIn
      * Validates a submission, stores it and sends the confirmation mail.
      *
      * @param array $input submitted values: email, lists, form fields, honeypot, doi_time
-     * @param array $options language, returnUrl, lists (allowed keys), checkSpam
+     * @param array $options language, returnUrl, anchor, lists (allowed keys), checkSpam
      */
     public function request(array $input, array $options = []): Result
     {
         $language  = $this->texts->language($options['language'] ?? $input['doi_lang'] ?? null);
         $returnUrl = $this->safeReturnUrl($options['returnUrl'] ?? $input['doi_return'] ?? null);
+        $anchor    = $this->safeAnchor($options['anchor'] ?? $input['doi_anchor'] ?? null);
 
         $this->cleanup();
 
@@ -101,7 +102,7 @@ class OptIn
             return new Result('invalid', $errors, $returnUrl, $language);
         }
 
-        $signup = new Signup($email, $chosen, $values, $language, $returnUrl, time());
+        $signup = new Signup($email, $chosen, $values, $language, $returnUrl, time(), $anchor);
 
         // A second signup within a few minutes updates the pending one without a new mail
         $existing = $this->store->findByEmail($email);
@@ -120,7 +121,7 @@ class OptIn
 
         $token = $this->store->create($signup);
 
-        if ((new Mailer($this->config, $this->texts, $this->lists))->sendConfirmation($signup, $this->link($token)) === false) {
+        if ((new Mailer($this->config, $this->texts, $this->lists))->sendConfirmation($signup, $this->link($token, $signup)) === false) {
             $this->store->delete($token);
             return new Result('failed', ['email' => $this->texts->get('error.mail', $language)], $returnUrl, $language);
         }
@@ -152,12 +153,17 @@ class OptIn
         $signup = $this->store->find($token);
 
         if ($signup === null) {
+            // A second click on a link that already worked
+            if (($done = $this->store->confirmed($token, $this->config->expirySeconds())) !== null) {
+                return new Result('already', returnUrl: $done['returnUrl'] ?? null, language: $done['language'] ?? null, anchor: $done['anchor'] ?? null);
+            }
+
             return new Result('expired');
         }
 
         if ($signup->createdAt + $this->config->expirySeconds() < time()) {
             $this->store->delete($token);
-            return new Result('expired', language: $signup->language);
+            return new Result('expired', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
         }
 
         $subscriber = new Subscriber(
@@ -171,13 +177,32 @@ class OptIn
             $this->provider()->subscribe($subscriber);
         } catch (ProviderException $e) {
             error_log('[double-opt-in] Provider failed: ' . $e->getMessage());
-            return new Result('failed', returnUrl: $signup->returnUrl, language: $signup->language);
+            return new Result('failed', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
         }
 
         $this->store->delete($token);
+        $this->store->markConfirmed($token, [
+            'returnUrl' => $signup->returnUrl,
+            'language'  => $signup->language,
+            'anchor'    => $signup->anchor,
+        ]);
+
         $this->config->kirby()->trigger('double-opt-in.confirm:after', ['subscriber' => $subscriber, 'signup' => $signup]);
 
-        return new Result('confirmed', returnUrl: $signup->returnUrl, language: $signup->language);
+        return new Result('confirmed', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
+    }
+
+    /**
+     * What a confirmation link would lead to, without confirming:
+     * `pending`, `already` or `expired`. Safe for link scanners.
+     */
+    public function check(string $token): string
+    {
+        if ($this->pending($token) !== null) {
+            return 'pending';
+        }
+
+        return $this->store->confirmed($token, $this->config->expirySeconds()) !== null ? 'already' : 'expired';
     }
 
     /**
@@ -207,9 +232,46 @@ class OptIn
         return $this->provider ??= (new ProviderFactory($this->config, $this->http))->make();
     }
 
-    public function link(string $token): string
+    /**
+     * The link for the mail: back to the page with the form, where the
+     * snippet confirms in the background; the plugin page without one
+     */
+    public function link(string $token, Signup|null $signup = null): string
     {
-        return $this->url('confirm/' . $token);
+        if ($signup?->returnUrl === null) {
+            return $this->url('confirm/' . $token);
+        }
+
+        return $this->withQuery($this->absoluteUrl($signup->returnUrl), ['doi_confirm' => $token], $signup->anchor);
+    }
+
+    /**
+     * Adds query parameters and an optional fragment to a URL
+     */
+    public function withQuery(string $url, array $query, string|null $anchor = null): string
+    {
+        $url = strtok($url, '#');
+
+        return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query) . ($anchor !== null ? '#' . $anchor : '');
+    }
+
+    public function absoluteUrl(string $url): string
+    {
+        if (str_starts_with($url, '/') === false) {
+            return $url;
+        }
+
+        $site = parse_url($this->config->kirby()->url());
+
+        return ($site['scheme'] ?? 'https') . '://' . ($site['host'] ?? 'localhost') . (isset($site['port']) ? ':' . $site['port'] : '') . $url;
+    }
+
+    /**
+     * An element ID for the way back, or null
+     */
+    public function safeAnchor(mixed $anchor): string|null
+    {
+        return is_string($anchor) && preg_match('/^[A-Za-z][\w-]{0,63}$/', $anchor) === 1 ? $anchor : null;
     }
 
     public function url(string $path = ''): string

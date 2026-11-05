@@ -18,6 +18,8 @@ return [
     $p . 'state.failed'         => 'Something went wrong. Please try again later.',
     $p . 'state.confirmed'      => 'Thank you, your subscription is confirmed.',
     $p . 'state.expired'        => 'This confirmation link is no longer valid. Please sign up again.',
+    $p . 'state.confirming'    => 'Confirming your subscription …',
+    $p . 'state.already'       => 'Your subscription is already confirmed.',
 
     $p . 'error.email'          => 'Please enter a valid email address.',
     $p . 'error.lists'          => 'Please choose at least one newsletter.',
@@ -31,6 +33,8 @@ return [
     $p . 'page.confirmed.text'  => 'Your subscription is confirmed.',
     $p . 'page.expired.title'   => 'Link no longer valid',
     $p . 'page.expired.text'    => 'This confirmation link has expired or has already been used. Please sign up again.',
+    $p . 'page.already.title'  => 'Already confirmed',
+    $p . 'page.already.text'   => 'Your subscription is already confirmed.',
     $p . 'page.failed.title'    => 'Not confirmed yet',
     $p . 'page.failed.text'     => 'Your subscription could not be saved right now. Please open the link from the email again later.',
     $p . 'page.back'            => 'Back to the website',

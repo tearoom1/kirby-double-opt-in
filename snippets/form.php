@@ -1,6 +1,6 @@
 <?php
 /**
- * Newsletter signup form.
+ * Newsletter signup form, and the place where the confirmation link lands.
  *
  * snippet('double-opt-in/form', [
  *     'id'     => 'newsletter',      // ID of the wrapper and anchor for the way back
@@ -10,8 +10,12 @@
  *     'submit' => 'Subscribe',        // button text, default from the translations
  * ]);
  *
- * With JavaScript the form is sent in the background (assets/double-opt-in.js);
- * without it, it posts and comes back with ?doi=<state>.
+ * With JavaScript the form is sent in the background, and a confirmation
+ * link (?doi_confirm=<token>) is confirmed in the background as soon as the
+ * page loads (assets/double-opt-in.js). Without JavaScript the form posts and
+ * comes back with ?doi=<state>, and the link shows a confirm button.
+ * Link scanners run no JavaScript, so they never confirm.
+ *
  * Override it by copying this file to site/snippets/double-opt-in/form.php.
  *
  * @var \Kirby\Cms\Page|null $page
@@ -24,14 +28,35 @@ $optIn    = OptIn::for();
 $texts    = $optIn->texts;
 $language = $texts->language(kirby()->language()?->code());
 $id       = $id ?? 'newsletter';
+$withForm = $form ?? true;
 $offered  = isset($lists) ? $optIn->lists->filter((array)$lists) : $optIn->lists->keys();
 $shown    = isset($fields) ? array_values(array_intersect((array)$fields, $optIn->fields->names())) : $optIn->fields->names();
 $honeypot = $optIn->spam->honeypotName();
 
-// State after the redirect without JavaScript
+// State after a redirect without JavaScript
 $state = (string)get('doi');
-$state = in_array($state, ['sent', 'invalid', 'failed', 'confirmed', 'expired'], true) ? $state : null;
-$done  = in_array($state, ['sent', 'confirmed'], true);
+$state = in_array($state, ['sent', 'invalid', 'failed', 'confirmed', 'already', 'expired'], true) ? $state : null;
+
+// A confirmation link: only look, never confirm while rendering
+$token   = (string)get('doi_confirm');
+$pending = null;
+
+if (preg_match('/^[a-f0-9]{64}$/', $token) === 1) {
+    $check = $optIn->check($token);
+
+    if ($check === 'pending') {
+        $pending = $optIn->pending($token);
+    } else {
+        $state = $check;
+    }
+}
+
+$done = $pending !== null || in_array($state, ['sent', 'confirmed', 'already'], true);
+
+// Without the signup form, there is nothing to show outside a confirmation
+if ($withForm === false && $pending === null && in_array($state, ['confirmed', 'already', 'expired', 'failed'], true) === false) {
+    return;
+}
 
 // Field errors after the redirect: name => message
 $errors = [];
@@ -53,15 +78,31 @@ $error = function (string $name, string $controlId) use ($errors): string {
     return isset($errors[$name]) ? '<p class="doi-error" id="' . esc($controlId . '-error', 'attr') . '">' . esc($errors[$name]) . '</p>' : '';
 };
 ?>
+<?= Assets::styles() ?>
 <div
   id="<?= esc($id, 'attr') ?>"
   class="doi<?= isset($class) ? ' ' . esc($class, 'attr') : '' ?>"
   data-doi
   data-doi-failed="<?= esc($texts->get('state.failed', $language), 'attr') ?>"
+  data-doi-confirming="<?= esc($texts->get('state.confirming', $language), 'attr') ?>"
 >
   <p class="doi-status<?= $state ? ' doi-status--' . esc($state, 'attr') : '' ?>" role="status" tabindex="-1"><?= $state ? esc($texts->get('state.' . $state, $language)) : '' ?></p>
 
-  <?php if ($done === false): ?>
+  <?php if ($pending !== null): ?>
+  <form class="doi-confirm" method="post" action="<?= esc($optIn->url('confirm/' . $token), 'attr') ?>" data-doi-confirm>
+    <noscript>
+      <p><?= esc($texts->get('page.confirm.text', $language)) ?></p>
+      <ul>
+        <?php foreach ($pending->lists as $key): ?>
+        <li><?= esc($optIn->lists->label($key, $language)) ?></li>
+        <?php endforeach ?>
+      </ul>
+      <button type="submit" class="doi-submit"><?= esc($texts->get('page.confirm.button', $language)) ?></button>
+    </noscript>
+  </form>
+  <?php endif ?>
+
+  <?php if ($done === false && $withForm === true): ?>
   <form class="doi-form" method="post" action="<?= esc($optIn->url('subscribe'), 'attr') ?>">
     <input type="hidden" name="doi_lang" value="<?= esc($language, 'attr') ?>">
     <input type="hidden" name="doi_return" value="<?= esc(isset($page) ? $page->url() : url(), 'attr') ?>">
@@ -110,10 +151,10 @@ $error = function (string $name, string $controlId) use ($errors): string {
     <fieldset class="doi-lists" id="<?= esc($id, 'attr') ?>-lists"<?= $invalid('lists', $id . '-lists') ?>>
       <legend><?= esc($texts->get('form.lists', $language)) ?></legend>
       <?php foreach ($offered as $key): ?>
-      <label class="doi-list">
-        <input type="checkbox" name="lists[]" value="<?= esc($key, 'attr') ?>"<?= $optIn->lists->checked($key) ? ' checked' : '' ?>>
-        <span><?= esc($optIn->lists->label($key, $language)) ?></span>
-      </label>
+      <div class="doi-list">
+        <input type="checkbox" id="<?= esc($id . '-list-' . $key, 'attr') ?>" name="lists[]" value="<?= esc($key, 'attr') ?>"<?= $optIn->lists->checked($key) ? ' checked' : '' ?>>
+        <label for="<?= esc($id . '-list-' . $key, 'attr') ?>"><?= esc($optIn->lists->label($key, $language)) ?></label>
+      </div>
       <?php endforeach ?>
       <?= $error('lists', $id . '-lists') ?>
     </fieldset>
@@ -121,6 +162,9 @@ $error = function (string $name, string $controlId) use ($errors): string {
 
     <button type="submit" class="doi-submit"><?= esc($submit ?? $texts->get('form.submit', $language)) ?></button>
   </form>
+  <?php endif ?>
+
+  <?php if ($pending !== null || ($done === false && $withForm === true)): ?>
   <?= Assets::script() ?>
   <?php endif ?>
 </div>

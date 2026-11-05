@@ -5,30 +5,32 @@ namespace TearoomOne\DoubleOptIn;
 use Kirby\Cms\App;
 
 /**
- * The script tag for sending the form in the background,
+ * Tags for the bundled script and default stylesheet,
  * printed once per page even with several forms
  */
 class Assets
 {
-    protected static bool $printed = false;
+    /** @var array<string, bool> */
+    protected static array $printed = [];
 
+    /**
+     * The script that sends the form and confirms links in the background
+     */
     public static function script(App|null $kirby = null): string
     {
-        $kirby ??= App::instance();
+        $url = static::url('script', 'double-opt-in.js', $kirby);
 
-        if (static::$printed === true || (new Config($kirby))->get('script', true) !== true) {
-            return '';
-        }
+        return $url !== null ? '<script src="' . esc($url, 'attr') . '" defer></script>' : '';
+    }
 
-        $asset = $kirby->plugin('tearoom1/double-opt-in')?->asset('double-opt-in.js');
+    /**
+     * The default stylesheet; sites turn it off with `'styles' => false`
+     */
+    public static function styles(App|null $kirby = null): string
+    {
+        $url = static::url('styles', 'double-opt-in.css', $kirby);
 
-        if ($asset === null) {
-            return '';
-        }
-
-        static::$printed = true;
-
-        return '<script src="' . esc($asset->url(), 'attr') . '" defer></script>';
+        return $url !== null ? '<link rel="stylesheet" href="' . esc($url, 'attr') . '">' : '';
     }
 
     /**
@@ -36,6 +38,25 @@ class Assets
      */
     public static function reset(): void
     {
-        static::$printed = false;
+        static::$printed = [];
+    }
+
+    protected static function url(string $option, string $file, App|null $kirby): string|null
+    {
+        $kirby ??= App::instance();
+
+        if ((static::$printed[$file] ?? false) === true || (new Config($kirby))->get($option, true) !== true) {
+            return null;
+        }
+
+        $asset = $kirby->plugin('tearoom1/double-opt-in')?->asset($file);
+
+        if ($asset === null) {
+            return null;
+        }
+
+        static::$printed[$file] = true;
+
+        return $asset->url();
     }
 }

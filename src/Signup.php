@@ -18,7 +18,8 @@ class Signup
         public readonly array $fields = [],
         public readonly string|null $language = null,
         public readonly string|null $returnUrl = null,
-        public readonly int $createdAt = 0
+        public readonly int $createdAt = 0,
+        public readonly string|null $anchor = null
     ) {
     }
 
@@ -30,7 +31,8 @@ class Signup
             fields: array_map('strval', (array)($data['fields'] ?? [])),
             language: isset($data['language']) ? (string)$data['language'] : null,
             returnUrl: isset($data['returnUrl']) ? (string)$data['returnUrl'] : null,
-            createdAt: (int)($data['createdAt'] ?? 0)
+            createdAt: (int)($data['createdAt'] ?? 0),
+            anchor: isset($data['anchor']) ? (string)$data['anchor'] : null
         );
     }
 
@@ -43,6 +45,7 @@ class Signup
             'language'  => $this->language,
             'returnUrl' => $this->returnUrl,
             'createdAt' => $this->createdAt,
+            'anchor'    => $this->anchor,
         ];
     }
 

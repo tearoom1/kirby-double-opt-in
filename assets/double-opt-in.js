@@ -1,20 +1,31 @@
 /**
- * Kirby Double Opt-in: sends the signup form in the background.
- * Without JavaScript the form posts normally and the page comes back
- * with ?doi=<state>; this script only enhances that flow.
+ * Kirby Double Opt-in: sends the signup form in the background, and
+ * confirms a confirmation link as soon as the page loads. Link scanners
+ * fetch the page but run no JavaScript, so they never confirm.
+ * Without JavaScript the form posts normally and the confirmation shows
+ * a button; this script only enhances those flows.
  */
 (function () {
   'use strict';
 
   function init(root) {
     var form = root.querySelector('form.doi-form');
+    var confirmation = root.querySelector('form[data-doi-confirm]');
     var status = root.querySelector('.doi-status');
 
-    if (!form || !status || !window.fetch || !window.FormData || root.hasAttribute('data-doi-ready')) {
+    if (!status || !window.fetch || !window.FormData || root.hasAttribute('data-doi-ready')) {
       return;
     }
 
     root.setAttribute('data-doi-ready', '');
+
+    if (confirmation) {
+      confirm(root, confirmation, status);
+    }
+
+    if (!form) {
+      return;
+    }
 
     // The browser has validated the fields when this event fires
     form.addEventListener('submit', function (event) {
@@ -36,19 +47,7 @@
       button.disabled = true;
     }
 
-    fetch(form.action, {
-      method: 'POST',
-      body: new FormData(form),
-      headers: { Accept: 'application/json' },
-      credentials: 'same-origin'
-    })
-      .then(function (response) {
-        return response.json();
-      })
-      .catch(function () {
-        // Network error or no JSON: report it like a failed signup
-        return { ok: false, state: 'failed', errors: {} };
-      })
+    post(form)
       .then(function (data) {
         form.removeAttribute('aria-busy');
 
@@ -60,14 +59,54 @@
       });
   }
 
+  function confirm(root, form, status) {
+    setStatus(root, status, 'confirming', root.getAttribute('data-doi-confirming'));
+
+    post(form)
+      .then(function (data) {
+        setStatus(root, status, data.state, data.message);
+        form.parentNode.removeChild(form);
+        status.focus({ preventScroll: true });
+
+        // Drop the token from the address, so a reload shows the result
+        // instead of trying again; a failed attempt keeps it for a retry
+        if (data.state !== 'failed' && window.history && window.URL) {
+          var url = new URL(window.location.href);
+          url.searchParams.delete('doi_confirm');
+          url.searchParams.set('doi', data.state);
+          window.history.replaceState(null, '', url.toString());
+        }
+      });
+  }
+
+  function post(form) {
+    return fetch(form.action, {
+      method: 'POST',
+      body: new FormData(form),
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin'
+    })
+      .then(function (response) {
+        return response.json();
+      })
+      .catch(function () {
+        // Network error or no JSON: report it like a failed attempt
+        return { ok: false, state: 'failed', errors: {} };
+      });
+  }
+
+  function setStatus(root, status, state, message) {
+    status.className = 'doi-status doi-status--' + state;
+    status.textContent = message || root.getAttribute('data-doi-failed') || '';
+  }
+
   function show(root, form, status, data) {
     var errors = data.errors || {};
     var first = null;
 
     clearErrors(form);
 
-    status.className = 'doi-status doi-status--' + data.state;
-    status.textContent = data.message || root.getAttribute('data-doi-failed') || '';
+    setStatus(root, status, data.state, data.message);
 
     // Done: only the message stays
     if (data.ok) {

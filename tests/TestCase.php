@@ -128,7 +128,7 @@ abstract class TestCase extends BaseTestCase
     {
         $mail = end(Email::$emails);
         $this->assertNotFalse($mail, 'No mail was sent');
-        preg_match('!/double-opt-in/confirm/([a-f0-9]{64})!', $mail->body()->text(), $match);
+        preg_match('!(?:/double-opt-in/confirm/|doi_confirm=)([a-f0-9]{64})!', $mail->body()->text(), $match);
         $this->assertNotEmpty($match, 'No confirmation link in the mail');
 
         return $match[1];

@@ -14,6 +14,8 @@ use TearoomOne\DoubleOptIn\OptIn;
  *     'lists'      => ['news', 'events'], // offered list keys, default all
  *     'emailField' => 'email',
  *     'listsField' => 'lists',
+ *     'returnUrl'  => $page->url(),      // confirmation link back here; the page needs snippet('double-opt-in/confirm')
+ *     'anchor'     => 'newsletter',      // element ID the confirmation link scrolls to
  * ]);
  */
 class DoubleOptInAction extends Action
@@ -35,7 +37,9 @@ class DoubleOptInAction extends Action
         $options = [
             'checkSpam' => false,
             'language'  => $this->option('language', $kirby->language()?->code()),
-            'returnUrl' => $this->option('returnUrl', $kirby->site()->page()?->url()),
+            // Only with a page that shows snippet('double-opt-in/confirm') or the form
+            'returnUrl' => $this->option('returnUrl'),
+            'anchor'    => $this->option('anchor'),
         ];
 
         if ($this->option('lists') !== null) {

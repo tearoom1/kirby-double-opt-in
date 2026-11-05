@@ -64,6 +64,38 @@ class PendingStore
     }
 
     /**
+     * Remembers a confirmed token without personal data, so a second
+     * click on the link can say "already confirmed" instead of "expired"
+     */
+    public function markConfirmed(string $token, array $data = []): void
+    {
+        if ($this->isToken($token) === false) {
+            return;
+        }
+
+        $this->prepare();
+        F::write($this->marker($token), json_encode(['confirmedAt' => time(), ...$data], JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * The marker data of a confirmed token, if it is younger than the given age
+     */
+    public function confirmed(string $token, int $maxAge): array|null
+    {
+        if ($this->isToken($token) === false || is_file($this->marker($token)) === false) {
+            return null;
+        }
+
+        $data = json_decode((string)F::read($this->marker($token)), true);
+
+        if (is_array($data) === false || (int)($data['confirmedAt'] ?? 0) + $maxAge < time()) {
+            return null;
+        }
+
+        return $data;
+    }
+
+    /**
      * The newest pending signup for an email address, with its file
      *
      * @return array{0: string, 1: Signup}|null file path and signup
@@ -125,6 +157,15 @@ class PendingStore
             }
         }
 
+        // Confirmation markers expire the same way
+        foreach (glob($this->root . '/*.done') ?: [] as $file) {
+            $data = json_decode((string)F::read($file), true);
+
+            if ((int)($data['confirmedAt'] ?? 0) + $maxAge < $now) {
+                F::remove($file);
+            }
+        }
+
         return $count;
     }
 
@@ -143,6 +184,11 @@ class PendingStore
     protected function file(string $token): string
     {
         return $this->root . '/' . hash('sha256', $token) . '.json';
+    }
+
+    protected function marker(string $token): string
+    {
+        return $this->root . '/' . hash('sha256', $token) . '.done';
     }
 
     protected function isToken(string $token): bool
