@@ -1,0 +1,26 @@
+# Kirby Double Opt-in
+
+Kirby 5 plugin: newsletter signup with double opt-in, lists chosen by the visitor, provider adapters (Infomaniak first). Open source, GitHub `tearoom1/kirby-double-opt-in`.
+
+## Rules
+
+- Read `docs/adr/` before building. A change to a decision needs a new ADR.
+- The signup logic lives in `src/OptIn.php`. Routes, snippets, the Uniform action and the CLI command only call it.
+- A provider only receives confirmed subscribers (`Subscriber`), never form input. Visitors send list keys, never provider groups.
+- Pending signups and the secret stay outside `content/` and out of Git. Never log or commit email addresses from tests or demos.
+- Interface strings live in `translations/*.php` with the `tearoom1.double-opt-in.` prefix and exist in every shipped language (a test checks it).
+- No browser `title` tooltips, no CSS shipped for the form; the standalone page keeps its own small inline style.
+- New packages, also dev packages, need Mathis' OK.
+- Code, docs, commits and GitHub texts in English.
+
+## Commands
+
+- `composer test`: all tests. Inside kirby-lab without a plugin `vendor`, run `phpunit` from this folder; the bootstrap falls back to the site's autoloader.
+- Real requests are never made in tests: providers get a fake `HttpClient` transport.
+
+## Release workflow
+
+- Do not create release tags or GitHub releases manually.
+- Commit with Conventional Commit messages (`feat:`, `fix:`, `docs:`).
+- Push to `main` only when Mathis asks. The `Releases` workflow bumps the version in `composer.json`, writes `CHANGELOG.md`, tags and publishes the GitHub release.
+- Verify that the workflow completed and that the tag and release exist.

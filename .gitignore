@@ -1,0 +1,13 @@
+# OS files
+.DS_Store
+
+# Composer files
+/vendor
+/kirby
+composer.lock
+
+# PHPUnit
+.phpunit.result.cache
+
+# Claude
+.claude

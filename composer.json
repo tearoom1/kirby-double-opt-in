@@ -1,0 +1,88 @@
+{
+  "name": "tearoom1/kirby-double-opt-in",
+  "description": "Newsletter signup with double opt-in for Kirby: visitors choose their lists, the plugin confirms by email and hands the signup to a provider (Infomaniak first).",
+  "type": "kirby-plugin",
+  "license": "MIT",
+  "homepage": "https://github.com/tearoom1/kirby-double-opt-in",
+  "version": "0.0.0",
+  "keywords": [
+    "kirby",
+    "newsletter",
+    "double-opt-in",
+    "infomaniak",
+    "form"
+  ],
+  "extra": {
+    "installer-name": "double-opt-in"
+  },
+  "authors": [
+    {
+      "name": "Mathis Koblin",
+      "email": "mail@tearoom.one",
+      "homepage": "https://www.tearoom.one",
+      "role": "Maintainer"
+    }
+  ],
+  "support": {
+    "docs": "https://github.com/tearoom1/kirby-double-opt-in/blob/main/README.md",
+    "source": "https://github.com/tearoom1/kirby-double-opt-in"
+  },
+  "funding": [
+    {
+      "type": "custom",
+      "url": "https://www.tearoom.one/en/kirby-plugins/support"
+    },
+    {
+      "type": "Buy me a coffee",
+      "url": "https://buymeacoffee.com/tearoom1"
+    },
+    {
+      "type": "Github Sponsors",
+      "url": "https://github.com/sponsors/tearoom1"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tearoom1/kirby-double-opt-in.git"
+  },
+  "require": {
+    "php": "^8.2",
+    "getkirby/composer-installer": "^1.2"
+  },
+  "conflict": {
+    "getkirby/cms": "<5.0"
+  },
+  "require-dev": {
+    "getkirby/cms": "^5.0",
+    "mzur/kirby-uniform": "^5.6",
+    "phpunit/phpunit": "^11.4 || ^12.0 || ^13.0"
+  },
+  "suggest": {
+    "mzur/kirby-uniform": "Use the signup as a Uniform action in an existing Uniform form"
+  },
+  "autoload": {
+    "psr-4": {
+      "TearoomOne\\DoubleOptIn\\": "src/"
+    },
+    "classmap": [
+      "src/Uniform/"
+    ]
+  },
+  "scripts": {
+    "test": "phpunit --configuration phpunit.xml --testdox"
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "platform": {
+      "php": "8.2.0"
+    },
+    "allow-plugins": {
+      "getkirby/composer-installer": true
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "TearoomOne\\DoubleOptIn\\Tests\\": "tests/"
+    }
+  }
+}
