@@ -102,9 +102,32 @@ class FormSnippetTest extends TestCase
         $html = $this->render();
 
         $this->assertStringContainsString('<legend>Which newsletters would you like to receive?</legend>', $html);
-        $this->assertMatchesRegularExpression('!<div class="doi-list">\s*<input type="checkbox" id="nl-list-news" name="lists\[\]" value="news">\s*<label for="nl-list-news">News</label>\s*</div>!', $html);
-        $this->assertStringContainsString('<label for="nl-list-events">Events</label>', $html);
+        $this->assertMatchesRegularExpression('!<div class="doi-list">\s*<input type="checkbox" id="nl-list-news" name="lists\[\]" value="news">\s*<label for="nl-list-news">\s*<span class="doi-list-label">News</span>\s*</label>\s*</div>!', $html);
+        $this->assertMatchesRegularExpression('!<label for="nl-list-events">\s*<span class="doi-list-label">Events</span>\s*</label>!', $html);
+        $this->assertStringNotContainsString('doi-list-description', $html);
         $this->assertStringContainsString('<button type="submit" class="doi-submit">Subscribe</button>', $html);
+    }
+
+    public function testAListDescriptionSitsInsideTheLabel(): void
+    {
+        $html = $this->render([], ['lists' => [
+            'news'   => ['label' => 'News', 'description' => ['en' => 'Once a month', 'de' => 'Einmal im Monat'], 'group' => 1],
+            'events' => ['label' => 'Events', 'description' => '  ', 'group' => 2],
+        ]]);
+
+        $this->assertMatchesRegularExpression('!<label for="nl-list-news">\s*<span class="doi-list-label">News</span>\s*<span class="doi-list-description">Once a month</span>\s*</label>!', $html);
+
+        // An empty description adds nothing
+        $this->assertMatchesRegularExpression('!<label for="nl-list-events">\s*<span class="doi-list-label">Events</span>\s*</label>!', $html);
+    }
+
+    public function testTheConfirmStepShowsOnlyListLabels(): void
+    {
+        $token = $this->pending();
+        $html  = $this->render(['doi_confirm' => $token], ['lists' => ['news' => ['label' => 'News', 'description' => 'Once a month', 'group' => 1], 'events' => 'Events']]);
+
+        $this->assertStringContainsString('<li>News</li>', $html);
+        $this->assertStringNotContainsString('Once a month', $html);
     }
 
     public function testIncludesTheStylesheetOncePerPage(): void

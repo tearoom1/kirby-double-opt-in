@@ -169,7 +169,12 @@ $error = function (string $name, string $controlId) use ($errors): string {
       <?php foreach ($offered as $key): ?>
       <div class="doi-list">
         <input type="checkbox" id="<?= esc($id . '-list-' . $key, 'attr') ?>" name="lists[]" value="<?= esc($key, 'attr') ?>"<?= $optIn->lists->checked($key) ? ' checked' : '' ?>>
-        <label for="<?= esc($id . '-list-' . $key, 'attr') ?>"><?= esc($optIn->lists->label($key, $language)) ?></label>
+        <label for="<?= esc($id . '-list-' . $key, 'attr') ?>">
+          <span class="doi-list-label"><?= esc($optIn->lists->label($key, $language)) ?></span>
+          <?php if ($description = $optIn->lists->description($key, $language)): ?>
+          <span class="doi-list-description"><?= esc($description) ?></span>
+          <?php endif ?>
+        </label>
       </div>
       <?php endforeach ?>
       <?= $error('lists', $id . '-lists') ?>

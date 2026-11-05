@@ -82,6 +82,20 @@ class TextsTest extends TestCase
         $this->assertSame('The link is valid for 7 days.', $texts->get('mail.expiry', 'en', ['days' => 7]));
     }
 
+    public function testListDescriptionsPerLanguage(): void
+    {
+        $config = new Config($this->multilang(['lists' => [
+            'news'   => ['label' => 'News', 'description' => ['de' => 'Monatlich', 'en' => 'Monthly']],
+            'events' => ['label' => 'Events'],
+        ]]));
+        $lists = new Lists($config, new Texts($config));
+
+        $this->assertSame('Monatlich', $lists->description('news', 'de'));
+        $this->assertSame('Monthly', $lists->description('news', 'en'));
+        $this->assertSame('Monatlich', $lists->description('news', 'it'));
+        $this->assertNull($lists->description('events', 'de'));
+    }
+
     public function testListLabelsPerLanguage(): void
     {
         $config = new Config($this->multilang());

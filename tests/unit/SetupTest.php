@@ -109,6 +109,20 @@ class SetupTest extends TestCase
         $this->assertStringContainsString('- Monthly letter', Email::$emails[0]->body()->text());
     }
 
+    public function testTheMailShowsListLabelsWithoutDescriptions(): void
+    {
+        $optIn = $this->optIn(['lists' => [
+            'news'   => ['label' => 'News', 'description' => 'Once a month', 'group' => 1],
+            'events' => ['label' => 'Events', 'description' => 'Courses', 'group' => 2],
+        ]]);
+        $optIn->request($this->validInput());
+
+        $mail = Email::$emails[0];
+        $this->assertStringContainsString('- News', $mail->body()->text());
+        $this->assertStringNotContainsString('Once a month', $mail->body()->text());
+        $this->assertStringNotContainsString('Once a month', $mail->body()->html());
+    }
+
     public function testWithoutListsTheSignupGoesToTheProviderDefault(): void
     {
         $optIn = $this->optIn(['lists' => []]);

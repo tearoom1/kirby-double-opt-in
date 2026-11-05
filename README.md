@@ -139,7 +139,7 @@ Adjust it with custom properties on `.doi`:
 }
 ```
 
-Or turn it off with `'styles' => false` and style the classes yourself: `doi` (wrapper), `doi-status` and `doi-status--{state}` (empty until there is a message), `doi-form`, `doi-field`, `doi-error`, `doi-lists`, `doi-list`, `doi-submit` and `doi-confirm`. Invalid controls carry `aria-invalid="true"`; the honeypot sits in a `hidden` wrapper.
+Or turn it off with `'styles' => false` and style the classes yourself: `doi` (wrapper), `doi-status` and `doi-status--{state}` (empty until there is a message), `doi-form`, `doi-field`, `doi-error`, `doi-lists`, `doi-list` (with `doi-list-label` and `doi-list-description` inside its label), `doi-submit` and `doi-confirm`. Invalid controls carry `aria-invalid="true"`; the honeypot sits in a `hidden` wrapper.
 
 ### Your own JavaScript
 
@@ -163,7 +163,7 @@ All options live under `tearoom1.double-opt-in`.
 | `optIn` | `'plugin'` | `'plugin'`: the plugin sends the confirmation; `'provider'`: the provider's own double opt-in, where it covers all lists |
 | `providers` | `[]` | Your own providers: `name => fn (array $options, Kirby $kirby): Provider` |
 | `infomaniak`, `brevo`, `mailchimp`, `mailerlite`, `cleverreach`, `rapidmail`, `http`, `log` | `[]` | Settings of that provider, see [Providers](#providers) |
-| `lists` | `[]` | `key => ['label' => string or [lang => string], 'group' => ID or name, 'checked' => bool]` |
+| `lists` | `[]` | `key => ['label' => string or [lang => string], 'description' => string or [lang => string], 'group' => ID or name, 'checked' => bool]` |
 | `fields` | `[]` | Extra fields, none by default: `name => ['label' => …, 'key' => provider field key, 'required' => bool, 'type' => 'text', 'autocomplete' => …]` |
 | `from` | `no-reply@<host>` | Sender address of the confirmation mail |
 | `fromName` | site title | Sender name |
@@ -201,6 +201,19 @@ Keep list keys stable: pending signups store the keys, not the groups.
 ### Lists
 
 Visitors only ever send list keys. The plugin turns them into provider groups, so nobody can add themselves to a group you did not offer. A plain string is short for label and group name: `'events' => 'Events'`.
+
+```php
+'lists' => [
+    'news' => [
+        'label'       => ['en' => 'News', 'de' => 'Neuigkeiten'],
+        'description' => ['en' => 'Once a month', 'de' => 'Einmal im Monat'], // optional
+        'group'       => 3,
+        'checked'     => true,                                               // ticked at first
+    ],
+],
+```
+
+`label` and the optional `description` take a string or one per language. The form shows the description below the label, inside the same `<label>`, so the whole text is clickable and read as one label. The confirmation mail and the confirm step show only the label.
 
 - **Several lists:** the form shows a checkbox per list; at least one must be chosen.
 - **One list:** the form shows no choice, the signup goes to that list, and the mail and the confirmation name it:

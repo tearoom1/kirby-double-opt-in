@@ -9,12 +9,12 @@ namespace TearoomOne\DoubleOptIn;
  * Option shape:
  * 'lists' => [
  *     'news'   => ['label' => ['de' => 'Neuigkeiten', 'en' => 'News'], 'group' => 1234],
- *     'events' => ['label' => 'Events', 'group' => 'Events', 'checked' => true],
+ *     'events' => ['label' => 'Events', 'description' => 'Courses and retreats', 'group' => 'Events', 'checked' => true],
  * ]
  */
 class Lists
 {
-    /** @var array<string, array{label: string|array|null, group: int|string, checked: bool}> */
+    /** @var array<string, array{label: string|array|null, description: string|array|null, group: int|string, checked: bool}> */
     protected array $lists = [];
 
     public function __construct(protected Config $config, protected Texts $texts)
@@ -28,9 +28,10 @@ class Lists
             }
 
             $this->lists[$key] = [
-                'label'   => $list['label'] ?? $key,
-                'group'   => $list['group'] ?? $key,
-                'checked' => (bool)($list['checked'] ?? false),
+                'label'       => $list['label'] ?? $key,
+                'description' => $list['description'] ?? null,
+                'group'       => $list['group'] ?? $key,
+                'checked'     => (bool)($list['checked'] ?? false),
             ];
         }
     }
@@ -51,6 +52,16 @@ class Lists
     public function label(string $key, string|null $language = null): string
     {
         return $this->texts->pick($this->lists[$key]['label'] ?? $key, $language) ?? $key;
+    }
+
+    /**
+     * The optional line below the label in the form; mails show only the label
+     */
+    public function description(string $key, string|null $language = null): string|null
+    {
+        $description = $this->texts->pick($this->lists[$key]['description'] ?? null, $language);
+
+        return $description !== null && trim($description) !== '' ? $description : null;
     }
 
     public function checked(string $key): bool
