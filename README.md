@@ -82,27 +82,31 @@ While you build the form, use the dry-run provider. It writes confirmed signups 
 
 ```php
 <?php snippet('double-opt-in/form', [
-    'id'     => 'newsletter',       // form ID and anchor for the way back, default 'newsletter'
+    'id'     => 'newsletter',       // ID of the wrapper and anchor for the way back, default 'newsletter'
     'lists'  => ['news', 'events'], // offered lists, default all
     'fields' => ['firstname'],      // shown extra fields, default all
-    'class'  => 'newsletter-form',  // extra class on the form
+    'class'  => 'newsletter-signup',// extra class on the wrapper
     'submit' => 'Sign up',          // button text, default from the translations
 ]) ?>
 ```
 
 - With one list, the form shows no checkboxes and subscribes to that list.
 - With several lists, at least one must be chosen.
-- After sending, the visitor lands back on the same page with `?doi=sent` (or `invalid`, `failed`), and the form shows the message. Fields with errors get `aria-invalid="true"`.
-- The form works without JavaScript. The plugin ships no CSS; style the classes `doi-form`, `doi-field`, `doi-lists`, `doi-list`, `doi-submit` and `doi-status doi-status--{state}`. The honeypot sits in a `hidden` wrapper.
+- With JavaScript, the bundled script sends the form in the background: no page load, the button is disabled while sending, the message appears in the status line (a live region), and field errors appear below their fields. Focus moves to the first invalid field, or to the message.
+- After a successful signup only the message stays; the form is removed.
+- Without JavaScript, the form posts normally and the visitor lands back on the same page with `?doi=sent` (or `invalid`, `failed`). The snippet then shows the message, hides the form after `sent`, and shows the field errors after `invalid`.
+- The plugin ships no CSS. Style the classes `doi` (wrapper), `doi-status` and `doi-status--{state}`, `doi-form`, `doi-field`, `doi-error`, `doi-lists`, `doi-list` and `doi-submit`. The status line is empty until there is a message, so `.doi-status:empty { display: none; }` hides it. Invalid controls carry `aria-invalid="true"`; the honeypot sits in a `hidden` wrapper.
 
-Copy `snippets/form.php` to `site/snippets/double-opt-in/form.php` to change the markup. Keep the hidden fields `doi_lang`, `doi_return`, `doi_anchor`, `doi_time` and the honeypot.
+The script is served from the plugin's assets (`/media/plugins/tearoom1/double-opt-in/…/double-opt-in.js`) and printed once per page. Turn it off with `'script' => false` if you bundle your own; the JSON answer below has everything it needs.
 
-### Sending with JavaScript
+Copy `snippets/form.php` to `site/snippets/double-opt-in/form.php` to change the markup. Keep the `data-doi` wrapper with its status line, the hidden fields `doi_lang`, `doi_return`, `doi_anchor`, `doi_time` and the honeypot.
+
+### Your own JavaScript
 
 Post the same fields with `Accept: application/json` and you get JSON instead of a redirect:
 
 ```json
-{"ok": false, "state": "invalid", "errors": {"email": "Please enter a valid email address."}}
+{"ok": false, "state": "invalid", "errors": {"email": "Please enter a valid email address."}, "message": "Please check the marked fields."}
 ```
 
 Status codes: 200 for `sent`, 422 for `invalid`, 500 for `failed`.
@@ -129,6 +133,7 @@ All options live under `tearoom1.double-opt-in`.
 | `secret` | `null` | Secret for signing the time field; by default a random one is created in the storage folder |
 | `storage` | see below | Folder for pending signups |
 | `route` | `'double-opt-in'` | Path prefix of the plugin routes |
+| `script` | `true` | Print the bundled script that sends the form in the background |
 | `confirmStep` | `'button'` | `'button'`: the link shows a confirm button; `'direct'`: opening the link confirms |
 | `page` | `null` | Page ID for the final states (`?doi=confirmed`, `expired`, `failed`) instead of the plugin's own page |
 | `language` | `'en'` | Language of single-language sites (`de`, `en`, `it` are included) |

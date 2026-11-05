@@ -10,6 +10,7 @@ Kirby 5 plugin: newsletter signup with double opt-in, lists chosen by the visito
 - Pending signups and the secret stay outside `content/` and out of Git. Never log or commit email addresses from tests or demos.
 - Interface strings live in `translations/*.php` with the `tearoom1.double-opt-in.` prefix and exist in every shipped language (a test checks it).
 - No browser `title` tooltips, no CSS shipped for the form; the standalone page keeps its own small inline style.
+- The form works without JavaScript; `assets/double-opt-in.js` only enhances it, without dependencies.
 - New packages, also dev packages, need Mathis' OK.
 - Code, docs, commits and GitHub texts in English.
 

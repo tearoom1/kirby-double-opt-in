@@ -74,7 +74,7 @@ class OptIn
         $email = trim((string)(is_scalar($input['email'] ?? null) ? $input['email'] : ''));
 
         if ($email === '' || mb_strlen($email) > 254 || V::email($email) === false) {
-            $errors['email'] = $this->texts->get('error.email', $language);
+            $errors['email'] = $this->errorMessage('email', $language);
         }
 
         // Lists: only keys this form offers
@@ -87,14 +87,14 @@ class OptIn
         }
 
         if ($offered !== [] && $chosen === []) {
-            $errors['lists'] = $this->texts->get('error.lists', $language);
+            $errors['lists'] = $this->errorMessage('lists', $language);
         }
 
         // Extra fields
         $values = $this->fields->clean($input);
 
         foreach ($this->fields->missing($values) as $name) {
-            $errors[$name] = $this->texts->get('error.required', $language, ['field' => $this->fields->label($name, $language)]);
+            $errors[$name] = $this->errorMessage($name, $language);
         }
 
         if ($errors !== []) {
@@ -128,6 +128,19 @@ class OptIn
         $this->config->kirby()->trigger('double-opt-in.request:after', ['signup' => $signup]);
 
         return new Result('sent', returnUrl: $returnUrl, language: $language);
+    }
+
+    /**
+     * The message for an invalid field, also used by the form
+     * to show errors after the redirect without JavaScript
+     */
+    public function errorMessage(string $field, string|null $language = null): string
+    {
+        return match ($field) {
+            'email' => $this->texts->get('error.email', $language),
+            'lists' => $this->texts->get('error.lists', $language),
+            default => $this->texts->get('error.required', $language, ['field' => $this->fields->label($field, $language)]),
+        };
     }
 
     /**

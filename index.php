@@ -15,6 +15,7 @@ use TearoomOne\DoubleOptIn\Routes;
 
 // Classes without Composer (git submodule or download)
 load([
+    'TearoomOne\\DoubleOptIn\\Assets'                          => 'src/Assets.php',
     'TearoomOne\\DoubleOptIn\\Config'                          => 'src/Config.php',
     'TearoomOne\\DoubleOptIn\\Fields'                          => 'src/Fields.php',
     'TearoomOne\\DoubleOptIn\\Lists'                           => 'src/Lists.php',
@@ -56,6 +57,7 @@ Kirby::plugin('tearoom1/double-opt-in', [
         'secret'        => null,          // signing secret, default a random one in the storage folder
         'storage'       => null,          // folder for pending signups, default storage/ or cache/ root + /double-opt-in
         'route'         => 'double-opt-in',
+        'script'        => true,          // send the form in the background with the bundled script
         'confirmStep'   => 'button',      // 'button': the link shows a confirm button; 'direct': the link confirms
         'page'          => null,          // page ID for the final states instead of the plugin page
         'language'      => 'en',          // language of single-language sites

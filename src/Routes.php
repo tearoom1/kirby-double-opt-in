@@ -54,7 +54,10 @@ class Routes
                 default   => 200,
             };
 
-            return Response::json($result->toArray(), $status);
+            return Response::json([
+                ...$result->toArray(),
+                'message' => $optIn->texts->get('state.' . $result->state, $result->language),
+            ], $status);
         }
 
         // Back to the form, with the state for the snippet to show

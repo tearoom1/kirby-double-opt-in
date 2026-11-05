@@ -73,6 +73,7 @@ class RoutesTest extends TestCase
         $data = json_decode($response->body(), true);
         $this->assertFalse($data['ok']);
         $this->assertSame('invalid', $data['state']);
+        $this->assertSame('Please check the marked fields.', $data['message']);
         $this->assertArrayHasKey('email', $data['errors']);
     }
 

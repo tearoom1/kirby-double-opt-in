@@ -43,6 +43,7 @@ abstract class TestCase extends BaseTestCase
     {
         Dir::remove($this->tempDir);
         Email::$emails = [];
+        \TearoomOne\DoubleOptIn\Assets::reset();
 
         // App::destroy() would also drop the plugin registration
         while ($this->currentErrorHandler() !== $this->initialErrorHandler) {
