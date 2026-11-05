@@ -194,6 +194,32 @@ class FormSnippetTest extends TestCase
         return $optIn->store->create(new \TearoomOne\DoubleOptIn\Signup('ada@example.org', ['news'], ['place' => 'Bern'], 'en', '/newsletter', time(), 'nl'));
     }
 
+    public function testNoExtraFieldIsShownByDefault(): void
+    {
+        $html = $this->render([], ['fields' => []]);
+
+        $this->assertStringContainsString('name="email"', $html);
+        $this->assertSame(1, substr_count($html, 'class="doi-field '));
+    }
+
+    public function testOptionalFieldsAreMarked(): void
+    {
+        $html = $this->render();
+
+        // firstname is optional, place is required in the test setup
+        $this->assertMatchesRegularExpression('!for="nl-firstname">\s*First name\s*<span class="doi-optional">\(optional\)</span>!', $html);
+        $this->assertDoesNotMatchRegularExpression('!for="nl-place">[^<]*<span class="doi-optional">!', $html);
+        $this->assertMatchesRegularExpression('!name="place"[^>]*required!s', $html);
+    }
+
+    public function testFieldsTakeLabelAndTypeFromTheConfig(): void
+    {
+        $html = $this->render([], ['fields' => ['phone' => ['label' => ['en' => 'Phone'], 'type' => 'tel', 'key' => 'PHONE']]]);
+
+        $this->assertMatchesRegularExpression('!for="nl-phone">\s*Phone!', $html);
+        $this->assertStringContainsString('type="tel"', $html);
+    }
+
     public function testTheClassGoesOnTheWrapper(): void
     {
         $this->assertStringContainsString('class="doi signup"', $this->render([], [], ['class' => 'signup']));

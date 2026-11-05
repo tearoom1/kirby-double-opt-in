@@ -1,6 +1,6 @@
 # Kirby Double Opt-in
 
-Newsletter signup with double opt-in for [Kirby](https://getkirby.com). Visitors choose one or more newsletters in a single form, confirm by email, and only then does the plugin hand the signup to your newsletter service. [Infomaniak Newsletter](https://www.infomaniak.com/en/marketing-events/newsletter) is the first provider; others can be added with a small class or a closure.
+Newsletter signup with double opt-in for [Kirby](https://getkirby.com). Visitors choose one or more newsletters in a single form, confirm by email, and only then does the plugin hand the signup to your newsletter service. Built-in adapters: Infomaniak, Brevo, Mailchimp, MailerLite, CleverReach, rapidmail, and a generic HTTP adapter for any other service or webhook. Your own provider is a small class or a closure.
 
 Why: the embeddable forms of many newsletter services fix the groups per form, so visitors cannot pick which lists they want. And APIs such as Infomaniak's add subscribers as active at once, without a confirmation step. This plugin does the confirmation itself and calls the API only for confirmed addresses.
 
@@ -11,6 +11,8 @@ Why: the embeddable forms of many newsletter services fix the groups per form, s
 3. It sends a confirmation mail through Kirby's mailer, in the visitor's language.
 4. The link in the mail leads back to the page with the form (`?doi_confirm=<token>#newsletter`). There the snippet confirms in the background as soon as the page loads and shows the result in the site's layout; the visitor clicks nothing. Mail scanners fetch links but run no JavaScript, so they never confirm. Without JavaScript the page shows one confirm button instead.
 5. On confirmation, the plugin maps lists to provider groups and fields to provider field keys, calls the provider and deletes the pending entry. A second click on the link says "already confirmed".
+
+With `optIn: 'provider'`, the plugin hands the signup to the provider right after step 2 and the provider sends its own confirmation (see [Opt-in mode](#opt-in-mode)).
 
 Pending entries expire after 7 days (configurable) and are cleaned up on every signup, or with a CLI command.
 
@@ -40,25 +42,21 @@ Download this repository and copy it to `site/plugins/double-opt-in`.
 
 ## Quick start
 
-`site/config/config.php`:
+Nothing is preset: choose a provider, the lists and the fields. `site/config/config.php`:
 
 ```php
 return [
     'tearoom1.double-opt-in' => [
-        'provider' => 'infomaniak',
-        'infomaniak' => [
-            // Leave out to read INFOMANIAK_NEWSLETTER_TOKEN and INFOMANIAK_NEWSLETTER_DOMAIN from the environment
-            'token'  => getenv('INFOMANIAK_NEWSLETTER_TOKEN'),
-            'domain' => getenv('INFOMANIAK_NEWSLETTER_DOMAIN'),
+        'provider' => 'brevo',                       // required, see Providers
+        'brevo'    => ['apiKey' => getenv('BREVO_API_KEY')],
+        'optIn'    => 'plugin',                      // 'plugin' (default) or 'provider'
+        'from'     => 'newsletter@example.com',
+        'lists'    => [
+            'news'   => ['label' => ['en' => 'News', 'de' => 'Neuigkeiten'], 'group' => 3, 'checked' => true],
+            'events' => ['label' => ['en' => 'Events', 'de' => 'Termine'], 'group' => 7],
         ],
-        'from' => 'newsletter@example.com',
-        'lists' => [
-            'news'   => ['label' => ['en' => 'News', 'de' => 'Neuigkeiten'], 'group' => 12345, 'checked' => true],
-            'events' => ['label' => ['en' => 'Events', 'de' => 'Termine'], 'group' => 12346],
-        ],
-        'fields' => [
-            'firstname' => ['key' => 'firstname', 'autocomplete' => 'given-name'],
-            'place'     => ['key' => 'city', 'label' => ['en' => 'Place', 'de' => 'Wohnort']],
+        'fields'   => [
+            'firstname' => ['key' => 'FNAME', 'autocomplete' => 'given-name'],
         ],
     ],
 ];
@@ -70,13 +68,24 @@ In a template:
 <?php snippet('double-opt-in/form') ?>
 ```
 
-Keep the token out of the repository: set it as an environment variable on the server, or in a config file that is not committed (for example `site/config/config.<host>.php`).
+Keep keys and tokens out of the repository: set them as environment variables on the server, or in a config file that is not committed (for example `site/config/config.<host>.php`).
 
-While you build the form, use the dry-run provider. It writes confirmed signups to `site/logs/double-opt-in.log` instead of calling a service:
+While you build the form, use the dry-run provider. It writes signups to `site/logs/double-opt-in.log` instead of calling a service:
 
 ```php
 'provider' => 'log',
 ```
+
+When something is missing or contradictory (no provider, a missing key, a mode the provider cannot do, a provider that needs lists without lists), signups fail instead of pretending to work, the PHP error log says why, and in debug mode the form shows the problems above itself.
+
+## Opt-in mode
+
+| `optIn` | Who sends the confirmation | What the provider receives |
+|---|---|---|
+| `'plugin'` (default) | The plugin, with its own mail and confirmation link | The confirmed subscriber, with the confirmation time where the API has a field for it |
+| `'provider'` | The provider, with its own double opt-in | The unconfirmed subscriber at once; the plugin is only the form |
+
+`'provider'` is only offered where one confirmation covers all chosen lists (see the table below). Elsewhere the plugin refuses it with a setup error, because visitors would get one mail per list.
 
 ## The form
 
@@ -150,12 +159,12 @@ All options live under `tearoom1.double-opt-in`.
 
 | Option | Default | Description |
 |---|---|---|
-| `provider` | `null` | `'infomaniak'`, `'log'`, a name from `providers`, a `Provider` instance or a closure returning one |
+| `provider` | `null` | Required: `infomaniak`, `brevo`, `mailchimp`, `mailerlite`, `cleverreach`, `rapidmail`, `http`, `log`, a name from `providers`, a `Provider` instance or a closure returning one |
+| `optIn` | `'plugin'` | `'plugin'`: the plugin sends the confirmation; `'provider'`: the provider's own double opt-in, where it covers all lists |
 | `providers` | `[]` | Your own providers: `name => fn (array $options, Kirby $kirby): Provider` |
-| `infomaniak` | `[]` | `token`, `domain`, `timeout` (seconds, default 10) |
-| `log` | `[]` | `file` for the dry run, default `site/logs/double-opt-in.log` |
+| `infomaniak`, `brevo`, `mailchimp`, `mailerlite`, `cleverreach`, `rapidmail`, `http`, `log` | `[]` | Settings of that provider, see [Providers](#providers) |
 | `lists` | `[]` | `key => ['label' => string or [lang => string], 'group' => ID or name, 'checked' => bool]` |
-| `fields` | `[]` | `name => ['label' => …, 'key' => provider field key, 'required' => bool, 'type' => 'text', 'autocomplete' => …]` |
+| `fields` | `[]` | Extra fields, none by default: `name => ['label' => …, 'key' => provider field key, 'required' => bool, 'type' => 'text', 'autocomplete' => …]` |
 | `from` | `no-reply@<host>` | Sender address of the confirmation mail |
 | `fromName` | site title | Sender name |
 | `replyTo` | `from` | Reply-to address |
@@ -189,34 +198,160 @@ Options that take values (`lists`, `fields`, `texts`, …) also accept a closure
 
 Keep list keys stable: pending signups store the keys, not the groups.
 
-### Lists and fields
+### Lists
 
 Visitors only ever send list keys. The plugin turns them into provider groups, so nobody can add themselves to a group you did not offer. A plain string is short for label and group name: `'events' => 'Events'`.
 
-Extra fields are trimmed, cut to 200 characters and passed to the provider under their `key`. A plain string is short for the provider key: `'firstname' => 'firstname'`. Labels come from the field definition or from the translation `tearoom1.double-opt-in.field.<name>` (`name`, `firstname`, `lastname`, `place` are included).
+- **Several lists:** the form shows a checkbox per list; at least one must be chosen.
+- **One list:** the form shows no choice, the signup goes to that list, and the mail and the confirmation name it:
+
+  ```php
+  'lists' => ['news' => ['label' => 'Monthly letter', 'group' => 3]],
+  ```
+
+- **No list:** the subscriber goes to the provider's default (Infomaniak, Brevo, Mailchimp, MailerLite and the HTTP adapter accept that). CleverReach and rapidmail need a list; without one the setup reports an error.
+
+### Fields
+
+Email is the only fixed field. Every other field is yours to define, and none is shown unless you add it:
+
+```php
+'fields' => [
+    'firstname' => ['key' => 'FNAME', 'required' => true, 'autocomplete' => 'given-name'],
+    'place'     => ['key' => 'CITY', 'label' => ['en' => 'Place', 'de' => 'Wohnort', 'it' => 'Località']],
+    'phone'     => ['key' => 'SMS', 'type' => 'tel', 'label' => 'Phone'],
+],
+```
+
+- `key`: the field name at the provider (Brevo attribute, Mailchimp merge tag, MailerLite field, CleverReach global attribute, rapidmail field such as `firstname` or `extra1`).
+- `required`: default `false`. Optional fields carry "(optional)" after the label.
+- `type`: the input type, default `text`.
+- `label`: a string or one per language; without it the plugin uses `tearoom1.double-opt-in.field.<name>` (included: `name`, `firstname`, `lastname`, `place`).
+
+Values are trimmed and cut to 200 characters. A plain string is short for the provider key: `'firstname' => 'FNAME'`.
 
 ## Providers
 
+One provider per site. Each reads its settings from the option with its name.
+
+| Provider | `provider` | Settings | Lists are | `optIn: 'provider'` | Checked against |
+|---|---|---|---|---|---|
+| Infomaniak | `infomaniak` | `token`, `domain` | groups (IDs or names) | no: the API has no double opt-in | documented API, mocked HTTP tests |
+| Brevo | `brevo` | `apiKey`; for provider mode `templateId`, `redirectionUrl` | list IDs | yes: one mail for all lists | documented API, mocked HTTP tests |
+| Mailchimp | `mailchimp` | `apiKey`, `audience`, `server` (or a key ending in `-us21`), `groups` | interests (default) or tags in one audience | yes: one mail for the audience | documented API, mocked HTTP tests |
+| MailerLite | `mailerlite` | `token` | group IDs | yes, through the account switch (below) | documented API, mocked HTTP tests |
+| CleverReach | `cleverreach` | `token`, `source` | group IDs, required | no: its double opt-in is per group | documented API, mocked HTTP tests |
+| rapidmail | `rapidmail` | `username`, `password` (API user) | recipient list IDs, required | no: its double opt-in is per list | documented API, mocked HTTP tests |
+| HTTP | `http` | `url`, `method`, `headers`, `body`, `format`, `perGroup`, `doi` | whatever the service expects | only with `doi: true` | mocked HTTP tests |
+| Dry run | `log` | `file` | anything | yes | tests |
+
+No adapter has been tried against a real account yet. The request shapes follow the providers' API documentation as of November 2026, and every adapter has tests with a fake HTTP transport. Please report what you find with a real account.
+
+All settings also accept `endpoint` and `timeout` (seconds, default 10). Errors from a provider go to the PHP error log with the service's own message. When a confirmed signup fails, the visitor sees "not confirmed yet" and the pending entry stays, so the same link works again once the service answers.
+
 ### Infomaniak
 
-Uses [`POST /1/newsletters/{domain}/subscribers`](https://developer.infomaniak.com/docs/api/post/1/newsletters/%7Bdomain%7D/subscribers). The call is non-destructive: an existing subscriber is updated and the given groups are added, existing groups stay.
-
-You need:
+[`POST /1/newsletters/{domain}/subscribers`](https://developer.infomaniak.com/docs/api/post/1/newsletters/%7Bdomain%7D/subscribers) creates or updates the subscriber and adds the groups; existing groups stay. Subscribers are active at once, so only `optIn: 'plugin'` makes sense.
 
 - **API token** from the Infomaniak Manager (Profile → Developer → API tokens) with access to the Newsletter product.
-- **Domain ID**: the numeric ID of your newsletter domain. It is part of the Manager URL when you open the newsletter tool, and the API lists it.
-- **Group IDs** for `lists`: list them with `GET https://api.infomaniak.com/1/newsletters/{domain}/groups`. Group names work too, but Infomaniak creates a new group when a name does not exist yet, so IDs are safer.
-- **Field keys** for `fields`: `GET https://api.infomaniak.com/1/newsletters/{domain}/fields`.
+- **Domain ID:** the numeric ID of your newsletter domain, part of the Manager URL in the newsletter tool.
+- **Group IDs** for `lists`: `GET https://api.infomaniak.com/1/newsletters/{domain}/groups`. Names work too, but Infomaniak creates a group for an unknown name, so IDs are safer.
+- **Field keys:** `GET https://api.infomaniak.com/1/newsletters/{domain}/fields`.
 
-```text
-curl -H "Authorization: Bearer $TOKEN" https://api.infomaniak.com/1/newsletters/$DOMAIN/groups
+If `token` and `domain` are left out, the adapter reads `INFOMANIAK_NEWSLETTER_TOKEN` and `INFOMANIAK_NEWSLETTER_DOMAIN` from the environment.
+
+### Brevo
+
+```php
+'provider' => 'brevo',
+'brevo'    => ['apiKey' => getenv('BREVO_API_KEY')],
 ```
 
-Errors from Infomaniak (`{"result": "error", "error": {"code", "description", "errors": [...]}}`) are written to the PHP error log. When the call fails, the visitor sees "not confirmed yet" and the pending entry stays, so the same link works again once the service answers.
+Confirmed signups use [`POST /v3/contacts`](https://developers.brevo.com/reference/createcontact) with `listIds` and `updateEnabled`, so existing contacts are updated. Fields go to `attributes`; the keys (`FNAME`, …) must exist in your Brevo account.
+
+For Brevo's own double opt-in, add a DOI template and the page Brevo shows after confirming:
+
+```php
+'optIn' => 'provider',
+'brevo' => ['apiKey' => getenv('BREVO_API_KEY'), 'templateId' => 12, 'redirectionUrl' => 'https://example.com/newsletter/thanks'],
+```
+
+This uses [`POST /v3/contacts/doubleOptinConfirmation`](https://developers.brevo.com/reference/create-doi-contact) and needs at least one list.
+
+### Mailchimp
+
+```php
+'provider'  => 'mailchimp',
+'mailchimp' => ['apiKey' => getenv('MAILCHIMP_API_KEY'), 'audience' => 'a1b2c3d4e5'],
+```
+
+One audience per site. Lists are interests (groups) in that audience: `group` is the interest ID. With `'groups' => 'tags'` they are tags instead, and `group` is the tag name. Fields are merge tags (`FNAME`, …). The data centre comes from `server` or from the end of the API key (`…-us21`).
+
+The adapter uses [`PUT /lists/{audience}/members/{hash}`](https://mailchimp.com/developer/marketing/api/list-members/add-or-update-list-member/):
+
+- `optIn: 'plugin'`: status `subscribed` with the confirmation time. Mailchimp refuses that for people who unsubscribed themselves; the adapter then sets `pending`, so Mailchimp asks them to confirm once more.
+- `optIn: 'provider'`: `status_if_new: pending`, one confirmation mail for the audience and all chosen interests. Members who unsubscribed before are set to `pending` with a second request; existing subscribers stay as they are.
+
+### MailerLite
+
+```php
+'provider'   => 'mailerlite',
+'mailerlite' => ['token' => getenv('MAILERLITE_TOKEN')],
+```
+
+[`POST /subscribers`](https://developers.mailerlite.com/docs/subscribers.html) on the new API (connect.mailerlite.com) creates or updates and adds the groups. Fields go to `fields` (`name`, `last_name` or your own).
+
+- `optIn: 'plugin'`: status `active` with `opted_in_at`. Turn the account setting "Double opt-in for API and integrations" off, or MailerLite may send its own mail as well.
+- `optIn: 'provider'`: status `unconfirmed`. MailerLite sends its confirmation only when that account setting is on; the plugin cannot check it, so turn it on yourself. One mail covers all groups.
+
+### CleverReach
+
+```php
+'provider'    => 'cleverreach',
+'cleverreach' => ['token' => getenv('CLEVERREACH_TOKEN')],
+```
+
+The token is the REST API token from your account (My Account → Interfaces → REST API). A receiver belongs to one group per call, so the adapter calls `POST /v3/groups/{id}/receivers/upsert` once per chosen list, activated at the confirmation time. Fields go to `global_attributes`. `source` (default `Website`) is stored with the receiver. CleverReach's own double opt-in is tied to one group, so only `optIn: 'plugin'` is offered.
+
+### rapidmail
+
+```php
+'provider'  => 'rapidmail',
+'rapidmail' => ['username' => getenv('RAPIDMAIL_USER'), 'password' => getenv('RAPIDMAIL_PASSWORD')],
+```
+
+Use an API user from rapidmail's settings. A recipient belongs to one recipient list, so the adapter creates one recipient per chosen list (`POST /recipients`, status `active`, no activation mail). rapidmail has no update-or-create: when the address already exists in a list (409), the adapter looks it up and updates it. Field keys are rapidmail's: `firstname`, `lastname`, `zip`, `extra1` … `extra10`. rapidmail's own double opt-in is per list, so only `optIn: 'plugin'` is offered.
+
+### HTTP: any other service or a webhook
+
+For services without an adapter and for Make, Zapier or n8n:
+
+```php
+'provider' => 'http',
+'http'     => [
+    'url'     => 'https://hook.eu1.make.com/abc123',
+    'method'  => 'POST',                              // default POST
+    'headers' => ['Authorization' => 'Bearer ' . getenv('HOOK_TOKEN')],
+    'body'    => [                                    // default: all values below
+        'email'     => '{email}',
+        'lists'     => '{groups}',
+        'name'      => '{fields.firstname}',
+        'confirmed' => '{confirmed}',
+        'note'      => 'Signup in {language}',
+    ],
+    'format'   => 'json',                             // or 'form'
+    'perGroup' => false,                              // true: one request per group, with {group}
+    'doi'      => false,                              // true: the service sends its own confirmation
+],
+```
+
+Placeholders: `{email}`, `{language}`, `{confirmed}`, `{confirmedAt}`, `{groups}`, `{lists}` (list keys), `{fields}`, `{fields.<key>}` and, with `perGroup`, `{group}`. A value that is exactly one placeholder keeps its type (a list stays a list, `{confirmed}` stays a boolean); inside longer text it is inserted as text. Placeholders also work in the URL and in headers. Any 2xx answer counts as success.
+
+`optIn: 'provider'` is accepted only with `'doi' => true`, which says that the service sends one confirmation covering all lists; the request then carries `confirmed: false`.
 
 ### Dry run
 
-`'provider' => 'log'` appends each confirmed subscriber as a JSON line to the log file. Nothing leaves your server.
+`'provider' => 'log'` appends each subscriber as a JSON line to the log file, with `confirmed` telling which mode wrote it. Nothing leaves your server.
 
 ### Your own provider
 
@@ -227,25 +362,27 @@ use TearoomOne\DoubleOptIn\Providers\Provider;
 use TearoomOne\DoubleOptIn\Providers\ProviderException;
 use TearoomOne\DoubleOptIn\Subscriber;
 
-class BrevoProvider implements Provider
+class SendyProvider implements Provider
 {
     public function __construct(protected string $apiKey) {}
 
     public function subscribe(Subscriber $subscriber): void
     {
-        // $subscriber->email, ->groups, ->fields, ->language
+        // $subscriber->email, ->groups, ->fields, ->language, ->lists, ->confirmedAt
         // throw new ProviderException('…', temporary: true) when the service fails
     }
 }
 ```
 
+Implement `ProviderOptIn` as well (`optInProblem()`, `requestOptIn()`) if the service has a double opt-in that covers all lists, and the marker interface `NeedsLists` if it cannot add a subscriber without a list.
+
 Register it:
 
 ```php
-'provider'  => 'brevo',
-'brevo'     => ['apiKey' => getenv('BREVO_KEY')],
+'provider'  => 'sendy',
+'sendy'     => ['apiKey' => getenv('SENDY_KEY')],
 'providers' => [
-    'brevo' => fn (array $options) => new BrevoProvider($options['apiKey']),
+    'sendy' => fn (array $options) => new SendyProvider($options['apiKey']),
 ],
 ```
 

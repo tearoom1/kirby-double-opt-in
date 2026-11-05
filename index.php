@@ -28,7 +28,16 @@ load([
     'TearoomOne\\DoubleOptIn\\SpamGuard'                       => 'src/SpamGuard.php',
     'TearoomOne\\DoubleOptIn\\Subscriber'                      => 'src/Subscriber.php',
     'TearoomOne\\DoubleOptIn\\Texts'                           => 'src/Texts.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\BrevoProvider'        => 'src/Providers/BrevoProvider.php',
     'TearoomOne\\DoubleOptIn\\Providers\\CallbackProvider'     => 'src/Providers/CallbackProvider.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\CleverReachProvider'  => 'src/Providers/CleverReachProvider.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\HttpProvider'         => 'src/Providers/HttpProvider.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\MailchimpProvider'    => 'src/Providers/MailchimpProvider.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\MailerLiteProvider'   => 'src/Providers/MailerLiteProvider.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\NeedsLists'           => 'src/Providers/NeedsLists.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\ProviderOptIn'        => 'src/Providers/ProviderOptIn.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\RapidmailProvider'    => 'src/Providers/RapidmailProvider.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\SendsJson'            => 'src/Providers/SendsJson.php',
     'TearoomOne\\DoubleOptIn\\Providers\\HttpClient'           => 'src/Providers/HttpClient.php',
     'TearoomOne\\DoubleOptIn\\Providers\\InfomaniakProvider'   => 'src/Providers/InfomaniakProvider.php',
     'TearoomOne\\DoubleOptIn\\Providers\\LogProvider'          => 'src/Providers/LogProvider.php',
@@ -41,12 +50,20 @@ load([
 
 Kirby::plugin('tearoom1/double-opt-in', [
     'options' => [
-        'provider'      => null,          // 'infomaniak', 'log', a name from `providers`, a Provider or a closure
+        'provider'      => null,          // required: infomaniak, brevo, mailchimp, mailerlite, cleverreach, rapidmail, http, log,
+                                          // a name from `providers`, a Provider or a closure
+        'optIn'         => 'plugin',      // 'plugin': the plugin confirms by mail; 'provider': the provider's own double opt-in
         'providers'     => [],            // name => fn (array $options, Kirby $kirby): Provider
         'infomaniak'    => [],            // token, domain (default: env INFOMANIAK_NEWSLETTER_TOKEN / _DOMAIN), timeout
+        'brevo'         => [],            // apiKey; for optIn 'provider': templateId, redirectionUrl
+        'mailchimp'     => [],            // apiKey, audience; groups as 'interests' (default) or 'tags'
+        'mailerlite'    => [],            // token
+        'cleverreach'   => [],            // clientId, clientSecret
+        'rapidmail'     => [],            // username, password (API user)
+        'http'          => [],            // url, method, headers, body, format, perGroup, doi
         'log'           => [],            // file (default: site logs/double-opt-in.log)
         'lists'         => [],            // key => ['label' => string|array, 'group' => id|name, 'checked' => bool]
-        'fields'        => [],            // name => ['label' => string|array, 'key' => provider key, 'required' => bool]
+        'fields'        => [],            // name => ['label' => string|array, 'key' => provider key, 'required' => bool, 'type' => 'text']
         'from'          => null,          // sender address, default no-reply@<host>
         'fromName'      => null,          // sender name, default site title
         'replyTo'       => null,

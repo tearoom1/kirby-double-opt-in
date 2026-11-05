@@ -43,6 +43,18 @@
   color: var(--doi-error);
 }
 
+/* Setup problems, shown in debug mode only */
+.doi-problems {
+  padding: var(--doi-space-small) var(--doi-space);
+  border: 1px solid var(--doi-error);
+  border-radius: var(--doi-radius);
+}
+
+.doi-problems p,
+.doi-problems ul {
+  margin: var(--doi-space-small) 0;
+}
+
 /* Form and fields */
 .doi-form,
 .doi-confirm {
@@ -70,6 +82,11 @@
   background: transparent;
   color: inherit;
   font: inherit;
+}
+
+.doi-optional {
+  font-weight: normal;
+  opacity: 0.75;
 }
 
 .doi-error {

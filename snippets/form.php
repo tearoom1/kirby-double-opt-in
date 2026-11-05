@@ -86,6 +86,17 @@ $error = function (string $name, string $controlId) use ($errors): string {
   data-doi-failed="<?= esc($texts->get('state.failed', $language), 'attr') ?>"
   data-doi-confirming="<?= esc($texts->get('state.confirming', $language), 'attr') ?>"
 >
+  <?php if (kirby()->option('debug') === true && ($problems = $optIn->problems()) !== []): ?>
+  <div class="doi-problems" role="alert">
+    <p>Double opt-in setup (shown in debug mode only):</p>
+    <ul>
+      <?php foreach ($problems as $problem): ?>
+      <li><?= esc($problem) ?></li>
+      <?php endforeach ?>
+    </ul>
+  </div>
+  <?php endif ?>
+
   <p class="doi-status<?= $state ? ' doi-status--' . esc($state, 'attr') : '' ?>" role="status" tabindex="-1"><?= $state ? esc($texts->get('state.' . $state, $language)) : '' ?></p>
 
   <?php if ($pending !== null): ?>
@@ -132,7 +143,12 @@ $error = function (string $name, string $controlId) use ($errors): string {
     <?php foreach ($shown as $name): ?>
     <?php $field = $optIn->fields->get($name) ?>
     <div class="doi-field doi-field--<?= esc($name, 'attr') ?>">
-      <label for="<?= esc($id . '-' . $name, 'attr') ?>"><?= esc($optIn->fields->label($name, $language)) ?></label>
+      <label for="<?= esc($id . '-' . $name, 'attr') ?>">
+        <?= esc($optIn->fields->label($name, $language)) ?>
+        <?php if ($field['required'] === false): ?>
+        <span class="doi-optional"><?= esc($texts->get('form.optional', $language)) ?></span>
+        <?php endif ?>
+      </label>
       <input
         type="<?= esc($field['type'], 'attr') ?>"
         id="<?= esc($id . '-' . $name, 'attr') ?>"

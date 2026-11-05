@@ -87,10 +87,26 @@ class ProviderFactoryTest extends TestCase
         $this->assertInstanceOf(CallbackProvider::class, $provider);
     }
 
+    public function testBuildsEveryBuiltInAdapterByName(): void
+    {
+        $cases = [
+            'brevo'       => [\TearoomOne\DoubleOptIn\Providers\BrevoProvider::class, ['apiKey' => 'k']],
+            'mailchimp'   => [\TearoomOne\DoubleOptIn\Providers\MailchimpProvider::class, ['apiKey' => 'k-us1', 'audience' => 'a']],
+            'mailerlite'  => [\TearoomOne\DoubleOptIn\Providers\MailerLiteProvider::class, ['token' => 't']],
+            'cleverreach' => [\TearoomOne\DoubleOptIn\Providers\CleverReachProvider::class, ['token' => 't']],
+            'rapidmail'   => [\TearoomOne\DoubleOptIn\Providers\RapidmailProvider::class, ['username' => 'u', 'password' => 'p']],
+            'http'        => [\TearoomOne\DoubleOptIn\Providers\HttpProvider::class, ['url' => 'https://hook.example']],
+        ];
+
+        foreach ($cases as $name => [$class, $options]) {
+            $this->assertInstanceOf($class, $this->make(['provider' => $name, $name => $options]), $name);
+        }
+    }
+
     public function testUnknownNamesRefuse(): void
     {
         $this->expectException(ProviderException::class);
-        $this->expectExceptionMessage('Unknown provider "mailchimp"');
-        $this->make(['provider' => 'mailchimp']);
+        $this->expectExceptionMessage('Unknown provider "sendgrid"');
+        $this->make(['provider' => 'sendgrid']);
     }
 }

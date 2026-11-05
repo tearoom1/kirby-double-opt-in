@@ -6,7 +6,9 @@ use Kirby\Cms\App;
 use Kirby\Toolkit\V;
 use WeakMap;
 use TearoomOne\DoubleOptIn\Providers\HttpClient;
+use TearoomOne\DoubleOptIn\Providers\NeedsLists;
 use TearoomOne\DoubleOptIn\Providers\Provider;
+use TearoomOne\DoubleOptIn\Providers\ProviderOptIn;
 use TearoomOne\DoubleOptIn\Providers\ProviderException;
 use TearoomOne\DoubleOptIn\Providers\ProviderFactory;
 
@@ -24,6 +26,9 @@ class OptIn
     public readonly SpamGuard $spam;
 
     protected Provider|null $provider = null;
+
+    /** @var array<int, string>|null */
+    protected array|null $problems = null;
 
     /** @var WeakMap<App, static>|null */
     protected static WeakMap|null $instances = null;
@@ -63,6 +68,12 @@ class OptIn
         $anchor    = $this->safeAnchor($options['anchor'] ?? $input['doi_anchor'] ?? null);
 
         $this->cleanup();
+
+        // A broken setup must not look like a successful signup
+        if ($this->problems() !== []) {
+            error_log('[double-opt-in] Configuration: ' . implode(' | ', $this->problems()));
+            return new Result('failed', returnUrl: $returnUrl, language: $language, anchor: $anchor);
+        }
 
         // Bots get the same answer as humans
         if (($options['checkSpam'] ?? true) === true && $this->spam->isSpam($input) === true) {
@@ -104,6 +115,11 @@ class OptIn
 
         $signup = new Signup($email, $chosen, $values, $language, $returnUrl, time(), $anchor);
 
+        // The provider runs its own double opt-in: hand over at once
+        if ($this->mode() === 'provider') {
+            return $this->requestProviderOptIn($signup);
+        }
+
         // A second signup within a few minutes updates the pending one without a new mail
         $existing = $this->store->findByEmail($email);
         $resend   = (int)$this->config->get('resendMinutes', 10) * 60;
@@ -129,6 +145,88 @@ class OptIn
         $this->config->kirby()->trigger('double-opt-in.request:after', ['signup' => $signup]);
 
         return new Result('sent', returnUrl: $returnUrl, language: $language);
+    }
+
+    /**
+     * `plugin` (the plugin confirms, then adds the subscriber as confirmed)
+     * or `provider` (the provider sends its own confirmation)
+     */
+    public function mode(): string
+    {
+        return (string)$this->config->get('optIn', 'plugin');
+    }
+
+    /**
+     * What is missing or wrong in the configuration, in plain words.
+     * The form shows these in debug mode; signups fail while there are any.
+     *
+     * @return array<int, string>
+     */
+    public function problems(): array
+    {
+        if ($this->problems !== null) {
+            return $this->problems;
+        }
+
+        $problems = [];
+        $mode     = $this->mode();
+
+        if (in_array($mode, ['plugin', 'provider'], true) === false) {
+            $problems[] = 'optIn must be "plugin" (the plugin sends the confirmation) or "provider" (the provider sends it), not "' . $mode . '"';
+        }
+
+        try {
+            $provider = $this->provider();
+        } catch (ProviderException $e) {
+            $provider   = null;
+            $problems[] = $e->getMessage();
+        }
+
+        if ($provider !== null && $mode === 'provider') {
+            if ($provider instanceof ProviderOptIn === false) {
+                $problems[] = 'optIn "provider" is not available for this provider: its own double opt-in does not cover several lists with one confirmation. Use optIn "plugin".';
+            } elseif (($problem = $provider->optInProblem()) !== null) {
+                $problems[] = $problem;
+            }
+        }
+
+        if ($provider instanceof NeedsLists && $this->lists->keys() === []) {
+            $problems[] = 'This provider needs at least one list: set lists, e.g. [\'news\' => [\'label\' => \'News\', \'group\' => <ID>]]';
+        }
+
+        return $this->problems = $problems;
+    }
+
+    /**
+     * The subscriber a provider receives for a signup
+     */
+    public function subscriber(Signup $signup, int|null $confirmedAt = null): Subscriber
+    {
+        return new Subscriber(
+            email: $signup->email,
+            groups: $this->lists->groups($signup->lists),
+            fields: $this->fields->map($signup->fields),
+            language: $signup->language,
+            lists: $signup->lists,
+            confirmedAt: $confirmedAt
+        );
+    }
+
+    protected function requestProviderOptIn(Signup $signup): Result
+    {
+        $provider = $this->provider();
+
+        try {
+            /** @var ProviderOptIn $provider checked in problems() */
+            $provider->requestOptIn($this->subscriber($signup));
+        } catch (ProviderException $e) {
+            error_log('[double-opt-in] Provider failed: ' . $e->getMessage());
+            return new Result('failed', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
+        }
+
+        $this->config->kirby()->trigger('double-opt-in.request:after', ['signup' => $signup]);
+
+        return new Result('sent', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
     }
 
     /**
@@ -166,12 +264,12 @@ class OptIn
             return new Result('expired', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
         }
 
-        $subscriber = new Subscriber(
-            email: $signup->email,
-            groups: $this->lists->groups($signup->lists),
-            fields: $this->fields->map($signup->fields),
-            language: $signup->language
-        );
+        if ($this->problems() !== []) {
+            error_log('[double-opt-in] Configuration: ' . implode(' | ', $this->problems()));
+            return new Result('failed', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
+        }
+
+        $subscriber = $this->subscriber($signup, time());
 
         try {
             $this->provider()->subscribe($subscriber);

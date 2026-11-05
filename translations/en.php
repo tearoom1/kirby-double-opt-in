@@ -5,6 +5,7 @@ $p = 'tearoom1.double-opt-in.';
 return [
     $p . 'form.email'           => 'Email address',
     $p . 'form.lists'           => 'Which newsletters would you like to receive?',
+    $p . 'form.optional'        => '(optional)',
     $p . 'form.submit'          => 'Subscribe',
     $p . 'form.honeypot'        => 'Please leave this field empty',
 
