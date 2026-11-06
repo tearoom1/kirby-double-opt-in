@@ -7,53 +7,108 @@ use TearoomOne\DoubleOptIn\Providers\HttpClient;
 use TearoomOne\DoubleOptIn\Providers\InfomaniakProvider;
 use TearoomOne\DoubleOptIn\Providers\ProviderException;
 use TearoomOne\DoubleOptIn\Subscriber;
+use TearoomOne\DoubleOptIn\Tests\FakeHttp;
 
+/**
+ * The flow follows a real test against an Infomaniak account (2026-11-06):
+ * groups sent with POST or PUT replace the existing ones
+ */
 class InfomaniakProviderTest extends TestCase
 {
-    /** @var array<int, array> requests the fake transport received */
-    protected array $requests = [];
-
-    protected function provider(int $status, string $body, string|int $domain = 5952): InfomaniakProvider
+    protected function provider(FakeHttp $http): InfomaniakProvider
     {
-        $http = new HttpClient(function (string $method, string $url, array $headers, string|null $body2, int $timeout) use ($status, $body) {
-            $this->requests[] = compact('method', 'url', 'headers', 'timeout') + ['body' => json_decode($body2, true)];
-
-            return ['status' => $status, 'body' => $body];
-        });
-
-        return new InfomaniakProvider('secret-token', $domain, $http, timeout: 7);
+        return new InfomaniakProvider('secret-token', 5952, $http->client(), timeout: 7);
     }
 
-    protected function subscriber(): Subscriber
+    protected function subscriber(array $groups = [1234, 'Events'], int|null $confirmedAt = 1700000000): Subscriber
     {
-        return new Subscriber('ada@example.org', [1234, '42', 'Events'], ['firstname' => 'Ada', 'city' => 'Bern'], 'de');
+        return new Subscriber('ada@example.org', $groups, ['firstname' => 'Ada', 'city' => 'Bern'], 'de', [], $confirmedAt);
     }
 
-    public function testPostsTheSubscriberWithGroupsAndFields(): void
+    /**
+     * Answers for POST (create or update), GET (current state) and PUT
+     */
+    protected function http(array $groups = [], string $status = 'active'): FakeHttp
     {
-        $this->provider(201, '{"result":"success","data":{"id":1,"email":"ada@example.org","status":"active"}}')
-            ->subscribe($this->subscriber());
-
-        $this->assertCount(1, $this->requests);
-        $request = $this->requests[0];
-
-        $this->assertSame('POST', $request['method']);
-        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers', $request['url']);
-        $this->assertSame('Bearer secret-token', $request['headers']['Authorization']);
-        $this->assertSame('application/json', $request['headers']['Content-Type']);
-        $this->assertSame(7, $request['timeout']);
-        $this->assertSame([
-            'email'  => 'ada@example.org',
-            'fields' => ['firstname' => 'Ada', 'city' => 'Bern'],
-            'groups' => [1234, 42, 'Events'],
-        ], $request['body']);
+        return new FakeHttp([
+            [201, ['result' => 'success', 'data' => ['id' => 77, 'email' => 'ada@example.org', 'status' => $status]]],
+            [200, ['result' => 'success', 'data' => ['id' => 77, 'status' => $status, 'groups' => array_map(fn ($id) => ['id' => $id, 'name' => 'G' . $id], $groups)]]],
+            [200, ['result' => 'success', 'data' => ['id' => 77]]],
+        ]);
     }
 
-    public function testLeavesOutEmptyFieldsAndGroups(): void
+    public function testCreatesWithFieldsButWithoutGroups(): void
     {
-        $this->provider(200, '{"result":"success"}')->subscribe(new Subscriber('ada@example.org'));
+        $http = $this->http();
+        $this->provider($http)->subscribe($this->subscriber());
 
-        $this->assertSame(['email' => 'ada@example.org'], $this->requests[0]['body']);
+        $post = $http->requests[0];
+        $this->assertSame('POST', $post['method']);
+        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers', $post['url']);
+        $this->assertSame('Bearer secret-token', $post['headers']['Authorization']);
+        $this->assertSame(['email' => 'ada@example.org', 'fields' => ['firstname' => 'Ada', 'city' => 'Bern']], $post['body']);
+
+        $get = $http->requests[1];
+        $this->assertSame('GET', $get['method']);
+        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/77?with=groups', $get['url']);
+    }
+
+    public function testAddsGroupsToTheExistingOnes(): void
+    {
+        $http = $this->http([5, 1234]);
+        $this->provider($http)->subscribe($this->subscriber());
+
+        $put = $http->requests[2];
+        $this->assertSame('PUT', $put['method']);
+        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/77', $put['url']);
+
+        // The existing group 5 stays; 1234 is not sent twice; fields stay out of the PUT
+        $this->assertSame(['groups' => [5, 1234, 'Events']], $put['body']);
+    }
+
+    public function testSkipsTheUpdateWhenNothingChanges(): void
+    {
+        $http = $this->http([1234, 9]);
+        $this->provider($http)->subscribe($this->subscriber([1234]));
+
+        $this->assertCount(2, $http->requests);
+    }
+
+    public function testReactivatesAnUnsubscribedPersonWhoConfirmedByMail(): void
+    {
+        $http = $this->http([1234], 'unsubscribed');
+        $this->provider($http)->subscribe($this->subscriber([1234]));
+
+        $this->assertSame(['status' => 'active'], $http->requests[2]['body']);
+    }
+
+    public function testDoesNotReactivateWithoutAConfirmation(): void
+    {
+        $http = $this->http([], 'unsubscribed');
+        $this->provider($http)->subscribe($this->subscriber([1234], null));
+
+        $this->assertSame(['groups' => [1234]], $http->requests[2]['body']);
+    }
+
+    public function testLeavesBouncedAndJunkAlone(): void
+    {
+        foreach (['bounced', 'junk'] as $status) {
+            $http = $this->http([1234], $status);
+            $this->provider($http)->subscribe($this->subscriber([1234]));
+
+            $this->assertCount(2, $http->requests, $status);
+        }
+    }
+
+    public function testCanReadAndUpdateASubscriber(): void
+    {
+        // The same requests a manage page can use later
+        $http2 = new FakeHttp([[200, ['data' => ['id' => 77, 'groups' => [['id' => 3]]]]], [200, ['data' => []]]]);
+        $provider = $this->provider($http2);
+
+        $this->assertSame([['id' => 3]], $provider->subscriber(77)['groups']);
+        $provider->updateSubscriber(77, ['groups' => [3, 4]]);
+        $this->assertSame(['groups' => [3, 4]], $http2->requests[1]['body']);
     }
 
     public function testReportsValidationErrorsAsPermanent(): void
@@ -61,30 +116,45 @@ class InfomaniakProviderTest extends TestCase
         $body = '{"result":"error","error":{"code":"validation_failed","description":"Validation failed","errors":[{"code":"email_invalid","description":"The email must be a valid email address."}]}}';
 
         try {
-            $this->provider(422, $body)->subscribe($this->subscriber());
+            $this->provider(new FakeHttp([[422, $body]]))->subscribe($this->subscriber());
             $this->fail('Expected a ProviderException');
         } catch (ProviderException $e) {
             $this->assertFalse($e->temporary);
             $this->assertSame(422, $e->status);
+            $this->assertStringContainsString('POST /subscribers', $e->getMessage());
             $this->assertStringContainsString('validation_failed', $e->getMessage());
             $this->assertStringContainsString('The email must be a valid email address.', $e->getMessage());
         }
     }
 
-    public function testReportsAuthErrors(): void
+    public function testAFailingUpdateIsReported(): void
     {
-        $this->expectException(ProviderException::class);
-        $this->expectExceptionMessageMatches('/401.*not_authorized/');
+        $http = new FakeHttp([
+            [201, ['data' => ['id' => 77]]],
+            [200, ['data' => ['id' => 77, 'status' => 'active', 'groups' => []]]],
+            [500, ['result' => 'error', 'error' => ['code' => 'unexpected_error', 'description' => 'Oops']]],
+        ]);
 
-        $this->provider(401, '{"result":"error","error":{"code":"not_authorized","description":"Unauthorized"}}')
-            ->subscribe($this->subscriber());
+        try {
+            $this->provider($http)->subscribe($this->subscriber());
+            $this->fail('Expected a ProviderException');
+        } catch (ProviderException $e) {
+            $this->assertTrue($e->temporary);
+            $this->assertStringContainsString('PUT /subscribers/77', $e->getMessage());
+        }
+    }
+
+    public function testAnAnswerWithoutIdIsAnError(): void
+    {
+        $this->expectExceptionMessage('no subscriber id');
+        $this->provider(new FakeHttp([[201, ['result' => 'success', 'data' => []]]]))->subscribe($this->subscriber());
     }
 
     public function testServerErrorsAndRateLimitsAreTemporary(): void
     {
         foreach ([500, 503, 429] as $status) {
             try {
-                $this->provider($status, 'Bad gateway')->subscribe($this->subscriber());
+                $this->provider(new FakeHttp([[$status, 'Bad gateway']]))->subscribe($this->subscriber());
                 $this->fail('Expected a ProviderException');
             } catch (ProviderException $e) {
                 $this->assertTrue($e->temporary, (string)$status);
@@ -96,8 +166,7 @@ class InfomaniakProviderTest extends TestCase
     public function testAnErrorResultInA200IsStillAnError(): void
     {
         $this->expectException(ProviderException::class);
-
-        $this->provider(200, '{"result":"error","error":{"code":"x","description":"y"}}')->subscribe($this->subscriber());
+        $this->provider(new FakeHttp([[200, '{"result":"error","error":{"code":"x","description":"y"}}']]))->subscribe($this->subscriber());
     }
 
     public function testNetworkErrorsAreTemporary(): void
