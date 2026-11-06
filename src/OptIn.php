@@ -198,18 +198,49 @@ class OptIn
     }
 
     /**
-     * The subscriber a provider receives for a signup
+     * The subscriber a provider receives for a signup. After the plugin's own
+     * confirmation, the `proof` option adds time and IP to the provider fields.
      */
-    public function subscriber(Signup $signup, int|null $confirmedAt = null): Subscriber
+    public function subscriber(Signup $signup, int|null $confirmedAt = null, string|null $ip = null): Subscriber
     {
+        $fields = $this->fields->map($signup->fields);
+        $proof  = (array)$this->config->get('proof', []);
+
+        if ($confirmedAt !== null) {
+            if (is_string($proof['confirmedAt'] ?? null) && $proof['confirmedAt'] !== '') {
+                $fields[$proof['confirmedAt']] = date((string)($proof['format'] ?? 'Y-m-d H:i:s'), $confirmedAt);
+            }
+
+            if ($ip !== null && is_string($proof['ip'] ?? null) && $proof['ip'] !== '') {
+                $fields[$proof['ip']] = $ip;
+            }
+        }
+
         return new Subscriber(
             email: $signup->email,
             groups: $this->lists->groups($signup->lists),
-            fields: $this->fields->map($signup->fields),
+            fields: $fields,
             language: $signup->language,
             lists: $signup->lists,
-            confirmedAt: $confirmedAt
+            confirmedAt: $confirmedAt,
+            ip: $confirmedAt !== null ? $ip : null
         );
+    }
+
+    /**
+     * IP address of the confirming request, only when `proof.ip` asks for it
+     */
+    protected function proofIp(): string|null
+    {
+        $proof = (array)$this->config->get('proof', []);
+
+        if (empty($proof['ip'])) {
+            return null;
+        }
+
+        $ip = $this->config->kirby()->visitor()->ip();
+
+        return is_string($ip) && $ip !== '' ? $ip : null;
     }
 
     protected function requestProviderOptIn(Signup $signup): Result
@@ -269,7 +300,7 @@ class OptIn
             return new Result('failed', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
         }
 
-        $subscriber = $this->subscriber($signup, time());
+        $subscriber = $this->subscriber($signup, time(), $this->proofIp());
 
         try {
             $this->provider()->subscribe($subscriber);

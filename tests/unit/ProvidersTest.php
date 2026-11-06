@@ -94,13 +94,42 @@ class ProvidersTest extends TestCase
         ], $request['body']);
     }
 
-    public function testMailchimpCanUseTags(): void
+    public function testMailchimpAddsTagsThroughTheTagsEndpoint(): void
     {
-        $http = new FakeHttp([[200, '{}']]);
-        (new MailchimpProvider(['apiKey' => 'abc-us21', 'audience' => 'l', 'groups' => 'tags'], $http->client()))->subscribe($this->subscriber(['News']));
+        $http = new FakeHttp([[200, '{"status":"subscribed"}'], [204, '']]);
+        (new MailchimpProvider(['apiKey' => 'abc-us21', 'audience' => 'l', 'groups' => 'tags'], $http->client()))->subscribe($this->subscriber(['News', 'Events']));
 
-        $this->assertSame(['News'], $http->requests[0]['body']['tags']);
         $this->assertArrayNotHasKey('interests', $http->requests[0]['body']);
+        $this->assertArrayNotHasKey('tags', $http->requests[0]['body']);
+
+        $this->assertSame('POST', $http->requests[1]['method']);
+        $this->assertSame('https://us21.api.mailchimp.com/3.0/lists/l/members/' . md5('ada@example.org') . '/tags', $http->requests[1]['url']);
+        $this->assertSame(['tags' => [['name' => 'News', 'status' => 'active'], ['name' => 'Events', 'status' => 'active']]], $http->requests[1]['body']);
+    }
+
+    public function testNativeConsentFieldsCarryTheIp(): void
+    {
+        $subscriber = new Subscriber('ada@example.org', [5], [], 'de', [], 1700000000, '203.0.113.7');
+
+        $http = new FakeHttp([[200, '{"status":"subscribed"}']]);
+        (new MailchimpProvider(['apiKey' => 'abc-us21', 'audience' => 'l'], $http->client()))->subscribe($subscriber);
+        $this->assertSame('203.0.113.7', $http->requests[0]['body']['ip_opt']);
+
+        $http = new FakeHttp([[200, '{}']]);
+        (new MailerLiteProvider(['token' => 't'], $http->client()))->subscribe($subscriber);
+        $this->assertSame('203.0.113.7', $http->requests[0]['body']['optin_ip']);
+
+        $http = new FakeHttp([[201, '{}']]);
+        (new RapidmailProvider(['username' => 'u', 'password' => 'p'], $http->client()))->subscribe($subscriber);
+        $this->assertSame('203.0.113.7', $http->requests[0]['body']['created_ip']);
+    }
+
+    public function testWithoutAnIpNoConsentFieldIsSent(): void
+    {
+        $http = new FakeHttp([[200, '{"status":"subscribed"}']]);
+        (new MailchimpProvider(['apiKey' => 'abc-us21', 'audience' => 'l'], $http->client()))->subscribe($this->subscriber());
+
+        $this->assertArrayNotHasKey('ip_opt', $http->requests[0]['body']);
     }
 
     public function testMailchimpOwnDoubleOptInUsesPending(): void

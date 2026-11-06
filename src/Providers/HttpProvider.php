@@ -9,7 +9,7 @@ use TearoomOne\DoubleOptIn\Subscriber;
  * URL, method, headers and body come from the config; placeholders in
  * braces are filled per subscriber:
  *
- * {email} {language} {confirmed} {confirmedAt} {groups} {lists} {fields}
+ * {email} {language} {confirmed} {confirmedAt} {ip} {groups} {lists} {fields}
  * {fields.<key>} and, with `perGroup`, {group}
  *
  * A body value that is exactly one placeholder keeps its type (arrays,
@@ -109,6 +109,7 @@ class HttpProvider implements ProviderOptIn
             'language'    => $subscriber->language,
             'confirmed'   => $confirmed,
             'confirmedAt' => $subscriber->confirmedAt,
+            'ip'          => $subscriber->ip,
             'groups'      => $subscriber->groups,
             'lists'       => $subscriber->lists,
             'fields'      => (object)$subscriber->fields,

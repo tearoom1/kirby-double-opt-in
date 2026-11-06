@@ -101,6 +101,68 @@ class SetupTest extends TestCase
         $this->assertSame([], $this->optIn(['provider' => $provider])->problems());
     }
 
+    public function testProofAddsTimeAndIpToTheProviderFields(): void
+    {
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+
+        try {
+            $optIn = $this->optIn(['proof' => ['confirmedAt' => 'optin-date', 'ip' => 'optin-ip', 'format' => 'Y-m-d']]);
+            $optIn->request($this->validInput());
+            $optIn->confirm($this->tokenFromLastMail());
+        } finally {
+            unset($_SERVER['REMOTE_ADDR']);
+        }
+
+        $subscriber = $this->subscribed[0];
+        $this->assertSame(date('Y-m-d'), $subscriber->fields['optin-date']);
+        $this->assertSame('203.0.113.7', $subscriber->fields['optin-ip']);
+        $this->assertSame('203.0.113.7', $subscriber->ip);
+        $this->assertSame('Ada', $subscriber->fields['firstname']);
+    }
+
+    public function testWithoutProofNoIpIsCollected(): void
+    {
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+
+        try {
+            $optIn = $this->optIn();
+            $optIn->request($this->validInput());
+            $optIn->confirm($this->tokenFromLastMail());
+        } finally {
+            unset($_SERVER['REMOTE_ADDR']);
+        }
+
+        $this->assertNull($this->subscribed[0]->ip);
+        $this->assertSame(['firstname' => 'Ada', 'city' => 'Bern'], $this->subscribed[0]->fields);
+    }
+
+    public function testProofIpTrueOnlyFillsTheProvidersOwnField(): void
+    {
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+
+        try {
+            $optIn = $this->optIn(['proof' => ['ip' => true]]);
+            $optIn->request($this->validInput());
+            $optIn->confirm($this->tokenFromLastMail());
+        } finally {
+            unset($_SERVER['REMOTE_ADDR']);
+        }
+
+        $this->assertSame('203.0.113.7', $this->subscribed[0]->ip);
+        $this->assertArrayNotHasKey('1', $this->subscribed[0]->fields);
+        $this->assertSame(['firstname' => 'Ada', 'city' => 'Bern'], $this->subscribed[0]->fields);
+    }
+
+    public function testProviderModeSendsNoProof(): void
+    {
+        $provider = $this->optInProvider();
+        $optIn    = $this->optIn(['optIn' => 'provider', 'provider' => $provider, 'proof' => ['confirmedAt' => 'optin-date', 'ip' => 'optin-ip']]);
+        $optIn->request($this->validInput());
+
+        $this->assertArrayNotHasKey('optin-date', $provider->requested[0]->fields);
+        $this->assertNull($provider->requested[0]->ip);
+    }
+
     public function testWithOneListTheMailNamesIt(): void
     {
         $optIn = $this->optIn(['lists' => ['main' => ['label' => 'Monthly letter', 'group' => 5]]]);

@@ -57,6 +57,10 @@ class MailchimpProvider implements ProviderOptIn
             $body['timestamp_opt'] = gmdate('Y-m-d H:i:s', $subscriber->confirmedAt);
         }
 
+        if ($subscriber->ip !== null) {
+            $body['ip_opt'] = $subscriber->ip;
+        }
+
         $response = $this->put($subscriber, $body);
 
         // Someone who unsubscribed before cannot be set to subscribed by the API;
@@ -66,6 +70,7 @@ class MailchimpProvider implements ProviderOptIn
         }
 
         $this->check($response);
+        $this->addTags($subscriber);
     }
 
     public function optInProblem(): string|null
@@ -82,6 +87,28 @@ class MailchimpProvider implements ProviderOptIn
         if (in_array($response['data']['status'] ?? null, ['unsubscribed', 'cleaned'], true)) {
             $this->check($this->put($subscriber, [...$this->body($subscriber), 'status' => 'pending']));
         }
+
+        $this->addTags($subscriber);
+    }
+
+    /**
+     * Tags through their own endpoint, which only adds the given tags;
+     * whether `tags` in the member PUT also applies to existing members
+     * is not documented
+     */
+    protected function addTags(Subscriber $subscriber): void
+    {
+        if ($this->groups !== 'tags' || $subscriber->groups === []) {
+            return;
+        }
+
+        $this->check($this->json(
+            'POST',
+            $this->endpoint . '/lists/' . rawurlencode($this->audience) . '/members/' . md5(mb_strtolower($subscriber->email)) . '/tags',
+            ['Authorization' => 'Basic ' . base64_encode('double-opt-in:' . $this->apiKey)],
+            ['tags' => array_map(fn ($name) => ['name' => (string)$name, 'status' => 'active'], $subscriber->groups)],
+            $this->timeout
+        ));
     }
 
     protected function body(Subscriber $subscriber): array
@@ -96,12 +123,9 @@ class MailchimpProvider implements ProviderOptIn
             $body['language'] = $subscriber->language;
         }
 
-        if ($subscriber->groups !== []) {
-            if ($this->groups === 'tags') {
-                $body['tags'] = array_map('strval', $subscriber->groups);
-            } else {
-                $body['interests'] = array_fill_keys(array_map('strval', $subscriber->groups), true);
-            }
+        // Interests only switch on the given ones; the others stay as they are
+        if ($subscriber->groups !== [] && $this->groups === 'interests') {
+            $body['interests'] = array_fill_keys(array_map('strval', $subscriber->groups), true);
         }
 
         return $body;

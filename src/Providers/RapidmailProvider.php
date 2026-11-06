@@ -41,6 +41,11 @@ class RapidmailProvider implements Provider, NeedsLists
             }
 
             $recipient = [...$subscriber->fields, 'email' => $subscriber->email, 'status' => 'active'];
+
+            // rapidmail's own field for the IP, unless proof.ip maps elsewhere
+            if ($subscriber->ip !== null && isset($recipient['created_ip']) === false) {
+                $recipient['created_ip'] = $subscriber->ip;
+            }
             $response  = $this->json('POST', $this->endpoint . '/recipients?send_activationmail=no', ['Authorization' => $this->auth], [...$recipient, 'recipientlist_id' => (int)$list], $this->timeout);
 
             // Already in this list: update instead

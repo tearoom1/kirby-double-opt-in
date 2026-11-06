@@ -67,6 +67,15 @@ class HttpProviderTest extends TestCase
         ], $http->requests[0]['body']);
     }
 
+    public function testTheIpPlaceholder(): void
+    {
+        $http = new FakeHttp();
+        (new HttpProvider(['url' => 'https://hook.example', 'body' => ['ip' => '{ip}']], $http->client()))
+            ->subscribe(new Subscriber('ada@example.org', [], [], 'de', [], 1700000000, '203.0.113.7'));
+
+        $this->assertSame(['ip' => '203.0.113.7'], $http->requests[0]['body']);
+    }
+
     public function testCanSendForms(): void
     {
         $http = new FakeHttp();

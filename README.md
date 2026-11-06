@@ -164,6 +164,7 @@ All options live under `tearoom1.double-opt-in`.
 | `providers` | `[]` | Your own providers: `name => fn (array $options, Kirby $kirby): Provider` |
 | `infomaniak`, `brevo`, `mailchimp`, `mailerlite`, `cleverreach`, `rapidmail`, `http`, `log` | `[]` | Settings of that provider, see [Providers](#providers) |
 | `lists` | `[]` | `key => ['label' => string or [lang => string], 'description' => string or [lang => string], 'group' => ID or name, 'checked' => bool]` |
+| `proof` | `[]` | Proof of consent after the plugin's confirmation: `confirmedAt` and `ip` as provider field keys, `format`; see [Proof of consent](#proof-of-consent) |
 | `fields` | `[]` | Extra fields, none by default: `name => ['label' => …, 'key' => provider field key, 'required' => bool, 'type' => 'text', 'autocomplete' => …]` |
 | `from` | `no-reply@<host>` | Sender address of the confirmation mail |
 | `fromName` | site title | Sender name |
@@ -249,7 +250,7 @@ One provider per site. Each reads its settings from the option with its name.
 
 | Provider | `provider` | Settings | Lists are | `optIn: 'provider'` | Checked against |
 |---|---|---|---|---|---|
-| Infomaniak | `infomaniak` | `token`, `domain` | groups (IDs or names) | no: the API has no double opt-in | documented API, mocked HTTP tests |
+| Infomaniak | `infomaniak` | `token`, `domain` | groups (IDs or names) | no: the API has no double opt-in | a real account (November 2026, see below), mocked HTTP tests |
 | Brevo | `brevo` | `apiKey`; for provider mode `templateId`, `redirectionUrl` | list IDs | yes: one mail for all lists | documented API, mocked HTTP tests |
 | Mailchimp | `mailchimp` | `apiKey`, `audience`, `server` (or a key ending in `-us21`), `groups` | interests (default) or tags in one audience | yes: one mail for the audience | documented API, mocked HTTP tests |
 | MailerLite | `mailerlite` | `token` | group IDs | yes, through the account switch (below) | documented API, mocked HTTP tests |
@@ -258,13 +259,50 @@ One provider per site. Each reads its settings from the option with its name.
 | HTTP | `http` | `url`, `method`, `headers`, `body`, `format`, `perGroup`, `doi` | whatever the service expects | only with `doi: true` | mocked HTTP tests |
 | Dry run | `log` | `file` | anything | yes | tests |
 
-No adapter has been tried against a real account yet. The request shapes follow the providers' API documentation as of November 2026, and every adapter has tests with a fake HTTP transport. Please report what you find with a real account.
+Only the Infomaniak adapter has been tried against a real account so far. The others follow the providers' API documentation as of November 2026, and every adapter has tests with a fake HTTP transport. Please report what you find with a real account.
 
-All settings also accept `endpoint` and `timeout` (seconds, default 10). Errors from a provider go to the PHP error log with the service's own message. When a confirmed signup fails, the visitor sees "not confirmed yet" and the pending entry stays, so the same link works again once the service answers.
+Adding lists never removes others: each adapter uses calls that add (Brevo `listIds`, Mailchimp interests and the tags endpoint, MailerLite `groups`, one CleverReach receiver or rapidmail recipient per list), and the Infomaniak adapter works around an API that replaces groups (below). Apart from Infomaniak, this follows the documentation and is not yet confirmed with real accounts.
+
+All settings also accept `endpoint` and `timeout` (seconds, default 10).
+
+### Proof of consent
+
+After the plugin's own confirmation, it can store when and from which address the person confirmed, at the provider:
+
+```php
+'proof' => [
+    'confirmedAt' => 'optin-date',   // provider field for the confirmation time
+    'ip'          => 'optin-ip',     // provider field for the IP address of the confirming request
+    'format'      => 'Y-m-d H:i:s',  // date format of the time, default as shown, in the site's time zone
+],
+```
+
+Nothing is sent unless you set it. The keys are provider field keys, like the `key` of a field, and the fields must exist at the provider (a text field is the safe choice for the time). With `'ip' => true` the address goes only into the provider's own consent field, where there is one.
+
+| Provider | Time | IP |
+|---|---|---|
+| Infomaniak | via `proof.confirmedAt` | via `proof.ip` |
+| Brevo | via `proof.confirmedAt` (attribute) | via `proof.ip` (attribute) |
+| Mailchimp | always in `timestamp_opt` | in `ip_opt` |
+| MailerLite | always in `opted_in_at` | in `optin_ip` |
+| CleverReach | always in `activated`; also via `proof.confirmedAt` (global attribute) | via `proof.ip` (global attribute) |
+| rapidmail | via `proof.confirmedAt` (e.g. an `extra` field) | in `created_ip`, unless `proof.ip` names another field |
+| HTTP | `{confirmedAt}`, or via `proof.confirmedAt` in `{fields}` | `{ip}`, or via `proof.ip` in `{fields}` |
+
+The IP address is personal data. If you store it, say so in your privacy statement, with the purpose (proof of consent) and how long you keep it. The plugin reads it from the confirming request (`$kirby->visitor()->ip()`); behind a proxy that does not pass the visitor's address on, it is the proxy's address. With `optIn: 'provider'` the provider records consent itself, and `proof` is not used. Errors from a provider go to the PHP error log with the service's own message. When a confirmed signup fails, the visitor sees "not confirmed yet" and the pending entry stays, so the same link works again once the service answers.
 
 ### Infomaniak
 
-[`POST /1/newsletters/{domain}/subscribers`](https://developer.infomaniak.com/docs/api/post/1/newsletters/%7Bdomain%7D/subscribers) creates or updates the subscriber and adds the groups; existing groups stay. Subscribers are active at once, so only `optIn: 'plugin'` makes sense.
+Subscribers are active at once, so only `optIn: 'plugin'` makes sense.
+
+A test with a real account (6 November 2026) showed that `groups` in [`POST /subscribers`](https://developer.infomaniak.com/docs/api/post/1/newsletters/%7Bdomain%7D/subscribers) and in `PUT /subscribers/{id}` replaces the subscriber's groups, although the docs call both calls non-destructive. `PUT /subscribers/assign` answered with a server error. So the adapter:
+
+1. creates or updates the subscriber with email and fields, without groups (`POST /subscribers`),
+2. reads the current groups and status (`GET /subscribers/{id}?with=groups`),
+3. writes the union of old and new groups with `PUT /subscribers/{id}`, without fields, so stored fields stay,
+4. sets the status back to `active` when the person had unsubscribed and has now confirmed again through the plugin. Bounced or junk addresses are left alone and logged.
+
+A signup that only repeats groups the person already has makes no third request.
 
 - **API token** from the Infomaniak Manager (Profile → Developer → API tokens) with access to the Newsletter product.
 - **Domain ID:** the numeric ID of your newsletter domain, part of the Manager URL in the newsletter tool.
@@ -298,7 +336,7 @@ This uses [`POST /v3/contacts/doubleOptinConfirmation`](https://developers.brevo
 'mailchimp' => ['apiKey' => getenv('MAILCHIMP_API_KEY'), 'audience' => 'a1b2c3d4e5'],
 ```
 
-One audience per site. Lists are interests (groups) in that audience: `group` is the interest ID. With `'groups' => 'tags'` they are tags instead, and `group` is the tag name. Fields are merge tags (`FNAME`, …). The data centre comes from `server` or from the end of the API key (`…-us21`).
+One audience per site. Lists are interests (groups) in that audience: `group` is the interest ID; interests not chosen stay as they are. With `'groups' => 'tags'` they are tags instead, `group` is the tag name, and the adapter adds them through the member tags endpoint, which leaves other tags alone. Fields are merge tags (`FNAME`, …). The data centre comes from `server` or from the end of the API key (`…-us21`).
 
 The adapter uses [`PUT /lists/{audience}/members/{hash}`](https://mailchimp.com/developer/marketing/api/list-members/add-or-update-list-member/):
 
@@ -358,7 +396,7 @@ For services without an adapter and for Make, Zapier or n8n:
 ],
 ```
 
-Placeholders: `{email}`, `{language}`, `{confirmed}`, `{confirmedAt}`, `{groups}`, `{lists}` (list keys), `{fields}`, `{fields.<key>}` and, with `perGroup`, `{group}`. A value that is exactly one placeholder keeps its type (a list stays a list, `{confirmed}` stays a boolean); inside longer text it is inserted as text. Placeholders also work in the URL and in headers. Any 2xx answer counts as success.
+Placeholders: `{email}`, `{language}`, `{confirmed}`, `{confirmedAt}`, `{ip}` (only with `proof.ip`), `{groups}`, `{lists}` (list keys), `{fields}`, `{fields.<key>}` and, with `perGroup`, `{group}`. A value that is exactly one placeholder keeps its type (a list stays a list, `{confirmed}` stays a boolean); inside longer text it is inserted as text. Placeholders also work in the URL and in headers. Any 2xx answer counts as success.
 
 `optIn: 'provider'` is accepted only with `'doi' => true`, which says that the service sends one confirmation covering all lists; the request then carries `confirmed: false`.
 

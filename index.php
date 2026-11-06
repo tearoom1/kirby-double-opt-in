@@ -63,6 +63,8 @@ Kirby::plugin('tearoom1/double-opt-in', [
         'http'          => [],            // url, method, headers, body, format, perGroup, doi
         'log'           => [],            // file (default: site logs/double-opt-in.log)
         'lists'         => [],            // key => ['label' => string|array, 'group' => id|name, 'checked' => bool]
+        'proof'         => [],            // consent proof after the plugin's confirmation: confirmedAt => field key,
+                                          // ip => field key (or true for the provider's own field), format => date format
         'fields'        => [],            // name => ['label' => string|array, 'key' => provider key, 'required' => bool, 'type' => 'text']
         'from'          => null,          // sender address, default no-reply@<host>
         'fromName'      => null,          // sender name, default site title

@@ -14,6 +14,7 @@ class Subscriber
      * @param array<int, string> $lists list keys from the `lists` option
      * @param int|null $confirmedAt when the plugin's double opt-in was confirmed;
      *                              null when the provider confirms itself
+     * @param string|null $ip IP address of the confirming request, only with the `proof.ip` option
      */
     public function __construct(
         public readonly string $email,
@@ -21,7 +22,8 @@ class Subscriber
         public readonly array $fields = [],
         public readonly string|null $language = null,
         public readonly array $lists = [],
-        public readonly int|null $confirmedAt = null
+        public readonly int|null $confirmedAt = null,
+        public readonly string|null $ip = null
     ) {
     }
 }

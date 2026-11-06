@@ -42,6 +42,10 @@ class MailerLiteProvider implements ProviderOptIn
             $body['opted_in_at'] = gmdate('Y-m-d H:i:s', $subscriber->confirmedAt);
         }
 
+        if ($subscriber->ip !== null) {
+            $body['optin_ip'] = $subscriber->ip;
+        }
+
         $this->send($body);
     }
 
