@@ -295,14 +295,14 @@ The IP address is personal data. If you store it, say so in your privacy stateme
 
 Subscribers are active at once, so only `optIn: 'plugin'` makes sense.
 
-A test with a real account (6 November 2026) showed that `groups` in [`POST /subscribers`](https://developer.infomaniak.com/docs/api/post/1/newsletters/%7Bdomain%7D/subscribers) and in `PUT /subscribers/{id}` replaces the subscriber's groups, although the docs call both calls non-destructive. `PUT /subscribers/assign` answered with a server error. So the adapter:
+Tests with a real account (6 November 2026) showed that [`POST /subscribers`](https://developer.infomaniak.com/docs/api/post/1/newsletters/%7Bdomain%7D/subscribers) replaces the subscriber's groups and fields with what it gets, and `PUT /subscribers/{id}` replaces the groups, although the docs call both calls non-destructive. For fields, the PUT docs say so themselves: keys not sent are deleted. `PUT /subscribers/assign` answered with a server error. So the adapter:
 
-1. creates or updates the subscriber with email and fields, without groups (`POST /subscribers`),
-2. reads the current groups and status (`GET /subscribers/{id}?with=groups`),
-3. writes the union of old and new groups with `PUT /subscribers/{id}`, without fields, so stored fields stay,
-4. sets the status back to `active` when the person had unsubscribed and has now confirmed again through the plugin. Bounced or junk addresses are left alone and logged.
+1. creates or updates the subscriber with the email only (`POST /subscribers`),
+2. reads the current groups, fields and status (`GET /subscribers/{id}?with=groups,fields`),
+3. writes one `PUT /subscribers/{id}` with the union of old and new groups and the complete field set: stored values stay, a value from the new signup wins, an empty one never overwrites, proof fields always carry the latest confirmation,
+4. and sets the status back to `active` when the person had unsubscribed and has now confirmed again through the plugin. Bounced or junk addresses are left alone and logged.
 
-A signup that only repeats groups the person already has makes no third request.
+A signup that changes nothing makes no third request.
 
 - **API token** from the Infomaniak Manager (Profile → Developer → API tokens) with access to the Newsletter product.
 - **Domain ID:** the numeric ID of your newsletter domain, part of the Manager URL in the newsletter tool.

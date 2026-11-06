@@ -8,11 +8,11 @@ use TearoomOne\DoubleOptIn\Subscriber;
  * Infomaniak Newsletter. Infomaniak has no double opt-in of its own here,
  * so subscribers are active at once; the plugin confirms first.
  *
- * Despite the docs, POST /subscribers and PUT /subscribers/{id} with
- * `groups` replace the subscriber's groups (real test, 2026-11-06). The
- * adapter therefore creates or updates without groups, reads the current
- * groups and status, and writes the union with PUT. PUT /subscribers/assign
- * is not used: it answered 500 in the same test.
+ * Despite the docs, POST /subscribers and PUT /subscribers/{id} replace the
+ * subscriber's groups, and POST replaces the fields (real tests, 2026-11-06).
+ * The adapter therefore creates or updates with the email only, reads the
+ * current groups, fields and status, and writes the merged, complete sets
+ * with one PUT. PUT /subscribers/assign is not used: it answered 500.
  *
  * @see https://developer.infomaniak.com/docs/api/post/1/newsletters/%7Bdomain%7D/subscribers
  */
@@ -38,27 +38,21 @@ class InfomaniakProvider implements Provider
 
     public function subscribe(Subscriber $subscriber): void
     {
-        // 1. Create or update with email and fields only. With `groups`, this call
-        //    replaces the subscriber's groups (found in a real test, 2026-11-06),
-        //    so groups are added in step 3.
-        $payload = ['email' => $subscriber->email];
-
-        if ($subscriber->fields !== []) {
-            $payload['fields'] = $subscriber->fields;
-        }
-
-        $created = $this->request('POST', '/subscribers', $payload);
+        // 1. Create or update with the email only. Infomaniak replaces the whole
+        //    group set and the whole field set with what a call sends (real tests,
+        //    2026-11-06), so groups and fields are merged and written in step 3.
+        $created = $this->request('POST', '/subscribers', ['email' => $subscriber->email]);
         $id      = $created['data']['id'] ?? null;
 
         if (is_numeric($id) === false) {
             throw new ProviderException('Infomaniak: the answer to POST /subscribers had no subscriber id');
         }
 
-        // 2. Current groups and status
+        // 2. Current groups, fields and status
         $current = $this->subscriber((int)$id);
         $changes = [];
 
-        // 3. Add the new groups to the existing ones
+        // 3a. Add the new groups to the existing ones
         $existing = array_map(fn ($group) => (int)$group['id'], array_filter((array)($current['groups'] ?? []), fn ($group) => isset($group['id'])));
         $wanted   = $this->groups($subscriber->groups);
         $missing  = array_filter($wanted, fn ($group) => in_array($group, $existing, true) === false);
@@ -67,8 +61,17 @@ class InfomaniakProvider implements Provider
             $changes['groups'] = array_values([...$existing, ...$missing]);
         }
 
-        // 4. Someone who unsubscribed and has now confirmed again by mail is active again.
-        //    Bounced or junk addresses stay as they are.
+        // 3b. Keep stored field values; a value from the new signup wins.
+        //     PUT deletes field keys it does not get, so the set is always complete.
+        $stored = $this->fieldValues((array)($current['fields'] ?? []));
+        $merged = [...$stored, ...array_filter($subscriber->fields, fn ($value) => (string)$value !== '')];
+
+        if ($merged != $stored) {
+            $changes['fields'] = $merged;
+        }
+
+        // 3c. Someone who unsubscribed and has now confirmed again by mail is active again.
+        //     Bounced or junk addresses stay as they are.
         $status = $current['status'] ?? null;
 
         if ($status === 'unsubscribed' && $subscriber->confirmedAt !== null) {
@@ -77,26 +80,53 @@ class InfomaniakProvider implements Provider
             error_log('[double-opt-in] Infomaniak: subscriber ' . $id . ' has status "' . $status . '"; the status was left unchanged');
         }
 
-        // Fields stay out of this update: in PUT, omitted field keys are deleted
         if ($changes !== []) {
             $this->updateSubscriber((int)$id, $changes);
         }
     }
 
     /**
-     * A subscriber with its groups, as Infomaniak returns it
+     * A subscriber with its groups and fields, as Infomaniak returns it
      */
     public function subscriber(int $id): array
     {
-        $response = $this->request('GET', '/subscribers/' . $id . '?with=groups');
+        $response = $this->request('GET', '/subscribers/' . $id . '?with=groups,fields');
+        $data     = is_array($response['data'] ?? null) ? $response['data'] : [];
 
-        return is_array($response['data'] ?? null) ? $response['data'] : [];
+        // `with` is documented with one value; load what a combined request left out
+        foreach (['groups', 'fields'] as $relation) {
+            if (array_key_exists($relation, $data) === false) {
+                $single = $this->request('GET', '/subscribers/' . $id . '?with=' . $relation);
+                $data[$relation] = $single['data'][$relation] ?? [];
+            }
+        }
+
+        return $data;
     }
 
     /**
-     * Changes groups or status of a subscriber. `groups` replaces the whole set.
+     * Field key => value from Infomaniak's field list [{id, name, key, value}]
      *
-     * @param array{groups?: array<int, int|string>, status?: string} $changes
+     * @return array<string, string>
+     */
+    protected function fieldValues(array $fields): array
+    {
+        $values = [];
+
+        foreach ($fields as $field) {
+            if (is_array($field) && isset($field['key']) && ($field['value'] ?? null) !== null && (string)$field['value'] !== '') {
+                $values[(string)$field['key']] = (string)$field['value'];
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Changes groups, fields or status of a subscriber. `groups` and `fields`
+     * each replace the whole set, so send them complete.
+     *
+     * @param array{groups?: array<int, int|string>, fields?: array<string, string>, status?: string} $changes
      */
     public function updateSubscriber(int $id, array $changes): void
     {

@@ -28,16 +28,24 @@ class InfomaniakProviderTest extends TestCase
     /**
      * Answers for POST (create or update), GET (current state) and PUT
      */
-    protected function http(array $groups = [], string $status = 'active'): FakeHttp
+    protected function http(array $groups = [], string $status = 'active', array|null $fields = null): FakeHttp
     {
+        // By default the stored fields equal those of the new signup
+        $fields ??= ['firstname' => 'Ada', 'city' => 'Bern'];
+
         return new FakeHttp([
             [201, ['result' => 'success', 'data' => ['id' => 77, 'email' => 'ada@example.org', 'status' => $status]]],
-            [200, ['result' => 'success', 'data' => ['id' => 77, 'status' => $status, 'groups' => array_map(fn ($id) => ['id' => $id, 'name' => 'G' . $id], $groups)]]],
+            [200, ['result' => 'success', 'data' => [
+                'id'     => 77,
+                'status' => $status,
+                'groups' => array_map(fn ($id) => ['id' => $id, 'name' => 'G' . $id], $groups),
+                'fields' => array_map(fn ($key, $value) => ['id' => crc32($key), 'name' => ucfirst($key), 'key' => $key, 'value' => $value], array_keys($fields), $fields),
+            ]]],
             [200, ['result' => 'success', 'data' => ['id' => 77]]],
         ]);
     }
 
-    public function testCreatesWithFieldsButWithoutGroups(): void
+    public function testCreatesWithTheEmailOnly(): void
     {
         $http = $this->http();
         $this->provider($http)->subscribe($this->subscriber());
@@ -46,11 +54,52 @@ class InfomaniakProviderTest extends TestCase
         $this->assertSame('POST', $post['method']);
         $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers', $post['url']);
         $this->assertSame('Bearer secret-token', $post['headers']['Authorization']);
-        $this->assertSame(['email' => 'ada@example.org', 'fields' => ['firstname' => 'Ada', 'city' => 'Bern']], $post['body']);
+        $this->assertSame(['email' => 'ada@example.org'], $post['body']);
 
         $get = $http->requests[1];
         $this->assertSame('GET', $get['method']);
-        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/77?with=groups', $get['url']);
+        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/77?with=groups,fields', $get['url']);
+    }
+
+    public function testASecondSignupWithoutAFirstNameKeepsTheStoredOne(): void
+    {
+        $http = $this->http([5], 'active', ['firstname' => 'Vor', 'optin-date' => '2026-11-05 10:00:00']);
+        $this->provider($http)->subscribe(new Subscriber('ada@example.org', [6], ['optin-date' => '2026-11-06 09:00:00', 'optin-ip' => '203.0.113.7'], 'de', [], 1700000000));
+
+        $this->assertSame([
+            'groups' => [5, 6],
+            'fields' => ['firstname' => 'Vor', 'optin-date' => '2026-11-06 09:00:00', 'optin-ip' => '203.0.113.7'],
+        ], $http->requests[2]['body']);
+    }
+
+    public function testASecondSignupWithANewFirstNameReplacesIt(): void
+    {
+        $http = $this->http([5], 'active', ['firstname' => 'Vor', 'city' => 'Bern']);
+        $this->provider($http)->subscribe(new Subscriber('ada@example.org', [5], ['firstname' => 'Neu'], 'de', [], 1700000000));
+
+        $this->assertSame(['fields' => ['firstname' => 'Neu', 'city' => 'Bern']], $http->requests[2]['body']);
+    }
+
+    public function testEmptyNewValuesNeverOverwrite(): void
+    {
+        $http = $this->http([5], 'active', ['firstname' => 'Vor']);
+        $this->provider($http)->subscribe(new Subscriber('ada@example.org', [5], ['firstname' => ''], 'de', [], 1700000000));
+
+        $this->assertCount(2, $http->requests);
+    }
+
+    public function testLoadsFieldsSeparatelyWhenTheCombinedRequestLeavesThemOut(): void
+    {
+        $http = new FakeHttp([
+            [201, ['data' => ['id' => 77]]],
+            [200, ['data' => ['id' => 77, 'status' => 'active', 'groups' => [['id' => 5]]]]],
+            [200, ['data' => ['id' => 77, 'fields' => [['key' => 'firstname', 'value' => 'Vor']]]]],
+            [200, ['data' => []]],
+        ]);
+        $this->provider($http)->subscribe(new Subscriber('ada@example.org', [6], [], 'de', [], 1700000000));
+
+        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/77?with=fields', $http->requests[2]['url']);
+        $this->assertSame(['groups' => [5, 6]], $http->requests[3]['body']);
     }
 
     public function testAddsGroupsToTheExistingOnes(): void
@@ -62,7 +111,7 @@ class InfomaniakProviderTest extends TestCase
         $this->assertSame('PUT', $put['method']);
         $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/77', $put['url']);
 
-        // The existing group 5 stays; 1234 is not sent twice; fields stay out of the PUT
+        // The existing group 5 stays; 1234 is not sent twice; unchanged fields stay out of the PUT
         $this->assertSame(['groups' => [5, 1234, 'Events']], $put['body']);
     }
 
@@ -103,7 +152,7 @@ class InfomaniakProviderTest extends TestCase
     public function testCanReadAndUpdateASubscriber(): void
     {
         // The same requests a manage page can use later
-        $http2 = new FakeHttp([[200, ['data' => ['id' => 77, 'groups' => [['id' => 3]]]]], [200, ['data' => []]]]);
+        $http2 = new FakeHttp([[200, ['data' => ['id' => 77, 'groups' => [['id' => 3]], 'fields' => []]]], [200, ['data' => []]]]);
         $provider = $this->provider($http2);
 
         $this->assertSame([['id' => 3]], $provider->subscriber(77)['groups']);
@@ -131,7 +180,7 @@ class InfomaniakProviderTest extends TestCase
     {
         $http = new FakeHttp([
             [201, ['data' => ['id' => 77]]],
-            [200, ['data' => ['id' => 77, 'status' => 'active', 'groups' => []]]],
+            [200, ['data' => ['id' => 77, 'status' => 'active', 'groups' => [], 'fields' => []]]],
             [500, ['result' => 'error', 'error' => ['code' => 'unexpected_error', 'description' => 'Oops']]],
         ]);
 
