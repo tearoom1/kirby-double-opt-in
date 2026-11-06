@@ -13,6 +13,8 @@ use Kirby\Http\Response;
  * GET  {prefix}/confirm/{token} fallback link when the form page is unknown,
  *                               shows a confirm button
  * GET  {prefix}/status/{state}  result of that fallback, safe to reload
+ * POST {prefix}/manage/request  sends the link to the manage page
+ * POST {prefix}/manage/save     saves the choice on the manage page
  */
 class Routes
 {
@@ -32,6 +34,16 @@ class Routes
                 'pattern' => $prefix . '/confirm/(:alphanum)',
                 'method'  => 'GET|POST',
                 'action'  => fn (string $token) => Routes::confirm($token),
+            ],
+            [
+                'pattern' => $prefix . '/manage/request',
+                'method'  => 'POST',
+                'action'  => fn () => Routes::manageRequest(),
+            ],
+            [
+                'pattern' => $prefix . '/manage/save',
+                'method'  => 'POST',
+                'action'  => fn () => Routes::manageSave(),
             ],
             [
                 'pattern' => $prefix . '/status/(confirmed|already|expired|failed)',
@@ -71,6 +83,60 @@ class Routes
         }
 
         return Response::redirect($optIn->withQuery($optIn->absoluteUrl($target), $query, $optIn->safeAnchor($input['doi_anchor'] ?? null)), 303);
+    }
+
+    public static function manageRequest(): Response
+    {
+        $kirby  = App::instance();
+        $optIn  = OptIn::for($kirby);
+        $input  = $kirby->request()->body()->toArray();
+        $result = $optIn->requestManageLink($input);
+
+        if (static::wantsJson() === true) {
+            return static::json($optIn, $result);
+        }
+
+        $query = ['doi' => $result->state];
+
+        if ($result->state === 'manage-sent') {
+            $query['email'] = $result->email;
+        }
+
+        if ($result->errors !== []) {
+            $query['doi_fields'] = implode(',', array_keys($result->errors));
+        }
+
+        return Response::redirect($optIn->withQuery($optIn->absoluteUrl($result->returnUrl ?? $kirby->site()->url($result->language)), $query, $result->anchor), 303);
+    }
+
+    public static function manageSave(): Response
+    {
+        $kirby  = App::instance();
+        $optIn  = OptIn::for($kirby);
+        $input  = $kirby->request()->body()->toArray();
+        $result = $optIn->saveManage($input);
+
+        if (static::wantsJson() === true) {
+            return static::json($optIn, $result);
+        }
+
+        // Back to the page; the token stays, so the choice is shown again
+        $query = $result->state === 'manage-expired' ? [] : ['doi_manage' => (string)($input['doi_manage'] ?? '')];
+        $query['doi'] = $result->state;
+
+        return Response::redirect($optIn->withQuery($optIn->absoluteUrl($result->returnUrl ?? $kirby->site()->url($result->language)), $query, $result->anchor), 303);
+    }
+
+    protected static function json(OptIn $optIn, Result $result): Response
+    {
+        $status = match ($result->state) {
+            'invalid'        => 422,
+            'manage-expired' => 410,
+            'failed'         => 500,
+            default          => 200,
+        };
+
+        return Response::json([...$result->toArray(), 'message' => $optIn->message($result)], $status);
     }
 
     public static function confirm(string $token): Response

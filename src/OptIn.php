@@ -6,6 +6,7 @@ use Kirby\Cms\App;
 use Kirby\Toolkit\V;
 use WeakMap;
 use TearoomOne\DoubleOptIn\Providers\HttpClient;
+use TearoomOne\DoubleOptIn\Providers\ManagesSubscribers;
 use TearoomOne\DoubleOptIn\Providers\NeedsLists;
 use TearoomOne\DoubleOptIn\Providers\Provider;
 use TearoomOne\DoubleOptIn\Providers\ProviderOptIn;
@@ -23,6 +24,7 @@ class OptIn
     public readonly Lists $lists;
     public readonly Fields $fields;
     public readonly PendingStore $store;
+    public readonly PendingStore $manageStore;
     public readonly SpamGuard $spam;
 
     protected Provider|null $provider = null;
@@ -52,6 +54,7 @@ class OptIn
         $this->lists  = new Lists($this->config, $this->texts);
         $this->fields = new Fields($this->config, $this->texts);
         $this->store  = new PendingStore($this->config->storageRoot());
+        $this->manageStore = new PendingStore($this->config->storageRoot() . '/manage');
         $this->spam   = new SpamGuard($this->config);
     }
 
@@ -258,6 +261,176 @@ class OptIn
         $this->config->kirby()->trigger('double-opt-in.request:after', ['signup' => $signup]);
 
         return new Result('sent', returnUrl: $signup->returnUrl, language: $signup->language, anchor: $signup->anchor);
+    }
+
+    /**
+     * The text for a result, with the address and the link's lifetime filled in
+     */
+    public function message(Result $result): string
+    {
+        return $this->texts->get('state.' . $result->state, $result->language, [
+            'email' => $result->email ?? '',
+            'hours' => (int)($this->config->manageExpirySeconds() / 3600),
+        ]);
+    }
+
+    /**
+     * What keeps the manage page from working: the general setup problems,
+     * plus a provider that cannot read and change subscribers
+     *
+     * @return array<int, string>
+     */
+    public function manageProblems(): array
+    {
+        $problems = $this->problems();
+
+        try {
+            $provider = $this->provider();
+        } catch (ProviderException) {
+            return $problems;
+        }
+
+        if ($provider instanceof ManagesSubscribers === false) {
+            $problems[] = 'The manage page is not available for this provider: it cannot read and change a subscriber\'s lists. Supported: infomaniak, log, or your own provider implementing ManagesSubscribers.';
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Sends the link to the manage page. Answers `manage-sent` for every valid
+     * address, known or not, and sends at most one mail per `resendMinutes`.
+     *
+     * @param array $input email, doi_lang, doi_return, doi_anchor, honeypot
+     */
+    public function requestManageLink(array $input, array $options = []): Result
+    {
+        $language  = $this->texts->language($options['language'] ?? $input['doi_lang'] ?? null);
+        $returnUrl = $this->safeReturnUrl($options['returnUrl'] ?? $input['doi_return'] ?? null);
+        $anchor    = $this->safeAnchor($options['anchor'] ?? $input['doi_anchor'] ?? null);
+        $email     = trim((string)(is_scalar($input['email'] ?? null) ? $input['email'] : ''));
+
+        $this->manageStore->cleanup($this->config->manageExpirySeconds());
+
+        if ($email === '' || mb_strlen($email) > 254 || V::email($email) === false) {
+            return new Result('invalid', ['email' => $this->errorMessage('email', $language)], $returnUrl, $language, $anchor);
+        }
+
+        $sent = new Result('manage-sent', returnUrl: $returnUrl, language: $language, anchor: $anchor, email: $email);
+
+        if ($this->spam->honeypotFilled($input) === true) {
+            return $sent;
+        }
+
+        if ($this->manageProblems() !== [] || $returnUrl === null) {
+            error_log('[double-opt-in] Manage link: ' . ($returnUrl === null ? 'no page to return to (doi_return)' : implode(' | ', $this->manageProblems())));
+            return new Result('failed', returnUrl: $returnUrl, language: $language, anchor: $anchor);
+        }
+
+        // At most one mail per address within resendMinutes
+        $latest = $this->manageStore->findByEmail($email);
+
+        if ($latest !== null && $latest[1]->createdAt + (int)$this->config->get('resendMinutes', 10) * 60 > time()) {
+            return $sent;
+        }
+
+        $request = new Signup($email, [], [], $language, $returnUrl, time(), $anchor);
+        $token   = $this->manageStore->create($request);
+        $link    = $this->withQuery($this->absoluteUrl($returnUrl), ['doi_manage' => $token], $anchor);
+
+        if ((new Mailer($this->config, $this->texts, $this->lists))->sendManageLink($request, $link) === false) {
+            $this->manageStore->delete($token);
+            return new Result('failed', returnUrl: $returnUrl, language: $language, anchor: $anchor);
+        }
+
+        return $sent;
+    }
+
+    /**
+     * The request behind a manage token while it is valid; usable many times
+     */
+    public function manageRequest(string $token): Signup|null
+    {
+        $request = $this->manageStore->find($token);
+
+        if ($request === null || $request->createdAt + $this->config->manageExpirySeconds() < time()) {
+            return null;
+        }
+
+        return $request;
+    }
+
+    /**
+     * Keys of the given lists the address currently receives: in the list's
+     * group and active. Unknown addresses receive none.
+     *
+     * @param array<int, string> $keys
+     * @return array<int, string>
+     * @throws ProviderException
+     */
+    public function receivedLists(string $email, array $keys): array
+    {
+        $provider = $this->provider();
+        $found    = $provider instanceof ManagesSubscribers ? $provider->find($email) : null;
+
+        if ($found === null || ($found['status'] ?? null) !== 'active') {
+            return [];
+        }
+
+        $groups = array_map('strval', $found['groups']);
+
+        return array_values(array_filter($keys, fn ($key) => in_array((string)($this->lists->groups([$key])[0] ?? ''), $groups, true)));
+    }
+
+    /**
+     * Saves the choice from the manage page: the offered lists become the ticked
+     * ones, all other groups stay. Nothing ticked or `doi_action=unsubscribe`
+     * unsubscribes from everything.
+     *
+     * @param array $input doi_manage, lists, doi_offered, doi_action, doi_lang, doi_return, doi_anchor
+     */
+    public function saveManage(array $input): Result
+    {
+        $returnUrl = $this->safeReturnUrl($input['doi_return'] ?? null);
+        $anchor    = $this->safeAnchor($input['doi_anchor'] ?? null);
+        $token     = (string)(is_scalar($input['doi_manage'] ?? null) ? $input['doi_manage'] : '');
+        $request   = $this->manageRequest($token);
+        $language  = $this->texts->language($request?->language ?? $input['doi_lang'] ?? null);
+
+        if ($request === null) {
+            return new Result('manage-expired', returnUrl: $returnUrl, language: $language, anchor: $anchor);
+        }
+
+        if ($this->manageProblems() !== []) {
+            error_log('[double-opt-in] Configuration: ' . implode(' | ', $this->manageProblems()));
+            return new Result('failed', returnUrl: $returnUrl, language: $language, anchor: $anchor);
+        }
+
+        $offered = $this->lists->filter((array)($input['doi_offered'] ?? []));
+        $chosen  = array_values(array_intersect($this->lists->filter((array)($input['lists'] ?? [])), $offered));
+        $action  = ($input['doi_action'] ?? 'save') === 'unsubscribe' || $chosen === [] ? 'unsubscribe' : 'save';
+
+        /** @var ManagesSubscribers $provider checked in manageProblems() */
+        $provider = $this->provider();
+
+        try {
+            if ($action === 'unsubscribe') {
+                $provider->unsubscribe($request->email);
+                $state = 'unsubscribed';
+            } else {
+                // The click in the mail is fresh consent, like a confirmation
+                $signup = new Signup($request->email, $chosen, [], $language);
+                $provider->manage($this->subscriber($signup, time(), $this->proofIp()), $this->lists->groups($offered));
+                $state = 'saved';
+            }
+        } catch (ProviderException $e) {
+            error_log('[double-opt-in] Provider failed: ' . $e->getMessage());
+            return new Result('failed', returnUrl: $returnUrl, language: $language, anchor: $anchor);
+        }
+
+        $this->config->kirby()->trigger('double-opt-in.manage:after', ['email' => $request->email, 'lists' => $action === 'save' ? $chosen : [], 'action' => $action]);
+
+        return new Result($state, returnUrl: $returnUrl, language: $language, anchor: $anchor);
     }
 
     /**

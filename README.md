@@ -170,7 +170,8 @@ All options live under `tearoom1.double-opt-in`.
 | `fromName` | site title | Sender name |
 | `replyTo` | `from` | Reply-to address |
 | `expiry` | `7` | Days until a pending signup and its link expire |
-| `resendMinutes` | `10` | A repeated signup for the same address within this time updates the pending entry without a new mail |
+| `manageExpiry` | `24` | Hours a link to the manage page stays valid; it can be used many times until then |
+| `resendMinutes` | `10` | A repeated signup for the same address within this time updates the pending entry without a new mail; the manage page sends at most one link per address within this time |
 | `minSeconds` | `3` | Minimum time between rendering and sending the form; `0` disables it |
 | `honeypot` | `'website'` | Name of the honeypot field |
 | `secret` | `null` | Secret for signing the time field; by default a random one is created in the storage folder |
@@ -444,6 +445,45 @@ For a quick integration, a closure is enough:
     // …
 }),
 ```
+
+## Manage subscription
+
+A page where subscribers choose or drop single lists, through a link sent by mail. Useful because many providers' own unsubscribe link ends every newsletter at once (Infomaniak sets the status to unsubscribed).
+
+```php
+<?php snippet('double-opt-in/manage', [
+    'id'    => 'manage',            // ID of the wrapper and anchor for the way back, default 'manage'
+    'lists' => ['news', 'events'],  // offered lists, default all
+    'class' => 'my-manage',         // extra class on the wrapper
+    'page'  => $page,               // page the links lead back to, default the current one
+]) ?>
+```
+
+Link to the page from every newsletter with the subscriber's address, using your provider's merge tag (Infomaniak: `*|EMAIL|*`):
+
+```text
+https://example.com/newsletter-verwalten?email=*|EMAIL|*
+```
+
+How it works:
+
+1. **With `?email=`** the page says it sends a link to that address and asks for it right after loading, through the script (a POST). Mail scanners fetch every link in a campaign but run no JavaScript, so they never trigger a mail. Without JavaScript one button "Send me the link" does the same.
+2. **Without `?email=`** the page shows an email field.
+3. The answer and the mail are the same whether the address is subscribed or not, so the page never tells who is on a list. At most one mail per address goes out within `resendMinutes`.
+4. The mail (templates `emails/double-opt-in/manage` and `manage.html`) links back to the page with `?doi_manage=<token>`. The token is random, stored hashed like pending signups (in `<storage>/manage`), and works as often as needed for `manageExpiry` hours (default 24). An expired or unknown token shows a message and the email field for a new link.
+5. **With a valid token** the page reads the subscriber from the provider and shows the offered lists, ticked where the address is in the list's group and active. Unknown addresses see nothing ticked.
+6. **Save** sets the offered lists to the ticked ones and leaves every other group at the provider untouched, as well as the stored fields. If something is ticked and the address had unsubscribed, it is active again: the click in the mail is fresh consent, and `proof` is written as after a confirmation. An unknown address is created. Nothing ticked is the same as "Unsubscribe from all".
+7. **Unsubscribe from all** sets the status to unsubscribed at the provider; groups stay, as with the provider's own link.
+
+With JavaScript, saving happens in the background and the form stays, with the result in the status line. The JSON answers have the same shape as the signup form's.
+
+Providers: the page needs a provider that can read and change one subscriber (`ManagesSubscribers`). Built in for **Infomaniak** and the dry run **`log`**. Brevo and Mailchimp have APIs that would allow it and can follow; MailerLite cannot reactivate unsubscribed addresses through its API, CleverReach and rapidmail keep one record per list. With any other provider the page shows a setup problem (in debug mode) and does nothing. Your own provider can implement `find()`, `manage()` and `unsubscribe()`.
+
+The Infomaniak adapter finds an address with `POST /subscribers/filter` (search, all statuses) and an exact match, so looking up never creates anyone; it then reads and writes groups, fields and status as described above.
+
+Markup: the same `doi`, `doi-status`, `doi-form`, `doi-lists`, `doi-list` classes as the signup form, plus `doi-manage` on the wrapper, `doi-manage-request` and `doi-manage-form` on the forms, `doi-intro` for the line above the email field, `doi-actions` around the buttons, and `doi-unsubscribe` for the second, quieter button.
+
+Routes: `POST /double-opt-in/manage/request` (email, doi_lang, doi_return, doi_anchor) and `POST /double-opt-in/manage/save` (doi_manage, lists[], doi_offered[], doi_action save or unsubscribe). Hook: `double-opt-in.manage:after` with `$email`, `$lists`, `$action`.
 
 ## Texts and languages
 

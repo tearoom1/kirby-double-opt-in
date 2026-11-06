@@ -59,6 +59,11 @@ class Config
         return trim((string)$this->get('route', 'double-opt-in'), '/');
     }
 
+    public function manageExpirySeconds(): int
+    {
+        return max(1, (int)$this->get('manageExpiry', 24)) * 3600;
+    }
+
     public function expirySeconds(): int
     {
         return max(1, (int)$this->get('expiry', 7)) * 86400;

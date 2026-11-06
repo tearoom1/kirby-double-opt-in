@@ -164,21 +164,15 @@ $error = function (string $name, string $controlId) use ($errors): string {
     <?php if (count($offered) === 1): ?>
     <input type="hidden" name="lists[]" value="<?= esc($offered[0], 'attr') ?>">
     <?php elseif (count($offered) > 1): ?>
-    <fieldset class="doi-lists" id="<?= esc($id, 'attr') ?>-lists"<?= $invalid('lists', $id . '-lists') ?>>
-      <legend><?= esc($texts->get('form.lists', $language)) ?></legend>
-      <?php foreach ($offered as $key): ?>
-      <div class="doi-list">
-        <input type="checkbox" id="<?= esc($id . '-list-' . $key, 'attr') ?>" name="lists[]" value="<?= esc($key, 'attr') ?>"<?= $optIn->lists->checked($key) ? ' checked' : '' ?>>
-        <label for="<?= esc($id . '-list-' . $key, 'attr') ?>">
-          <span class="doi-list-label"><?= esc($optIn->lists->label($key, $language)) ?></span>
-          <?php if ($description = $optIn->lists->description($key, $language)): ?>
-          <span class="doi-list-description"><?= esc($description) ?></span>
-          <?php endif ?>
-        </label>
-      </div>
-      <?php endforeach ?>
-      <?= $error('lists', $id . '-lists') ?>
-    </fieldset>
+    <?php snippet('double-opt-in/lists', [
+        'id'       => $id,
+        'keys'     => $offered,
+        'checked'  => array_values(array_filter($offered, fn ($key) => $optIn->lists->checked($key))),
+        'legend'   => $texts->get('form.lists', $language),
+        'language' => $language,
+        'invalid'  => $invalid('lists', $id . '-lists'),
+        'error'    => $error('lists', $id . '-lists'),
+    ]) ?>
     <?php endif ?>
 
     <button type="submit" class="doi-submit"><?= esc($submit ?? $texts->get('form.submit', $language)) ?></button>

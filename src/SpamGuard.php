@@ -30,6 +30,15 @@ class SpamGuard
     }
 
     /**
+     * True if the honeypot was filled; the manage page checks only this,
+     * because its link request is sent by the script right after loading
+     */
+    public function honeypotFilled(array $input): bool
+    {
+        return trim((string)($input[$this->honeypotName()] ?? '')) !== '';
+    }
+
+    /**
      * True if the submission looks like a bot
      */
     public function isSpam(array $input, int|null $now = null): bool

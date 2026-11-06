@@ -4,7 +4,7 @@
   "type": "kirby-plugin",
   "license": "MIT",
   "homepage": "https://github.com/tearoom1/kirby-double-opt-in",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "keywords": [
     "kirby",
     "newsletter",

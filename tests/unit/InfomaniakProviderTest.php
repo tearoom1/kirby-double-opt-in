@@ -160,6 +160,95 @@ class InfomaniakProviderTest extends TestCase
         $this->assertSame(['groups' => [3, 4]], $http2->requests[1]['body']);
     }
 
+    // Manage page
+
+    protected function found(int|null $id = 77): array
+    {
+        return [200, ['result' => 'success', 'data' => $id === null ? [['id' => 5, 'email' => 'ada.other@example.org']] : [['id' => 5, 'email' => 'ada.other@example.org'], ['id' => $id, 'email' => 'Ada@Example.org']]]];
+    }
+
+    protected function current(array $groups, string $status = 'active', array $fields = []): array
+    {
+        return [200, ['data' => [
+            'id'     => 77,
+            'status' => $status,
+            'groups' => array_map(fn ($id) => ['id' => $id, 'name' => 'G' . $id], $groups),
+            'fields' => array_map(fn ($key, $value) => ['key' => $key, 'value' => $value], array_keys($fields), $fields),
+        ]]];
+    }
+
+    public function testFindLooksUpWithoutCreating(): void
+    {
+        $http = new FakeHttp([$this->found(), $this->current([3, 4], 'active')]);
+        $found = $this->provider($http)->find('ada@example.org');
+
+        $this->assertSame('POST', $http->requests[0]['method']);
+        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/filter?per_page=50', $http->requests[0]['url']);
+        $this->assertSame(['filter' => ['search' => 'ada@example.org', 'status' => 'all']], $http->requests[0]['body']);
+        $this->assertSame(['status' => 'active', 'groups' => [3, 'G3', 4, 'G4']], $found);
+
+        // Never POST /subscribers, which would create the address
+        foreach ($http->requests as $request) {
+            $this->assertStringEndsNotWith('/subscribers', $request['url']);
+        }
+    }
+
+    public function testFindReturnsNullForAnUnknownAddress(): void
+    {
+        $http = new FakeHttp([$this->found(null)]);
+
+        $this->assertNull($this->provider($http)->find('ada@example.org'));
+        $this->assertCount(1, $http->requests);
+    }
+
+    public function testManageSetsOfferedGroupsAndKeepsTheOthers(): void
+    {
+        $http = new FakeHttp([$this->found(), $this->current([3, 4, 9], 'active', ['firstname' => 'Vor']), [200, ['data' => []]]]);
+        $this->provider($http)->manage(new Subscriber('ada@example.org', [4, 5], [], 'de', [], 1700000000), [3, 4, 5]);
+
+        // 3 offered and not chosen: removed; 9 not offered: kept; 5 chosen: added; fields unchanged
+        $this->assertSame(['groups' => [4, 9, 5]], $http->requests[2]['body']);
+    }
+
+    public function testManageReactivatesWhenListsAreChosenAndKeepsFields(): void
+    {
+        $http = new FakeHttp([$this->found(), $this->current([9], 'unsubscribed', ['firstname' => 'Vor']), [200, ['data' => []]]]);
+        $this->provider($http)->manage(new Subscriber('ada@example.org', [4], ['optin-ip' => '203.0.113.7'], 'de', [], 1700000000), [4]);
+
+        $this->assertSame([
+            'groups' => [9, 4],
+            'fields' => ['firstname' => 'Vor', 'optin-ip' => '203.0.113.7'],
+            'status' => 'active',
+        ], $http->requests[2]['body']);
+    }
+
+    public function testManageCreatesAnUnknownAddress(): void
+    {
+        $http = new FakeHttp([$this->found(null), [201, ['data' => ['id' => 77]]], $this->current([], 'active'), [200, ['data' => []]]]);
+        $this->provider($http)->manage(new Subscriber('ada@example.org', [4], [], 'de', [], 1700000000), [4]);
+
+        $this->assertSame(['email' => 'ada@example.org'], $http->requests[1]['body']);
+        $this->assertSame(['groups' => [4]], $http->requests[3]['body']);
+    }
+
+    public function testUnsubscribeSetsTheStatusAndLeavesGroups(): void
+    {
+        $http = new FakeHttp([$this->found(), [200, ['data' => []]]]);
+        $this->provider($http)->unsubscribe('ada@example.org');
+
+        $this->assertSame('PUT', $http->requests[1]['method']);
+        $this->assertSame('https://api.infomaniak.com/1/newsletters/5952/subscribers/77', $http->requests[1]['url']);
+        $this->assertSame(['status' => 'unsubscribed'], $http->requests[1]['body']);
+    }
+
+    public function testUnsubscribeLeavesAnUnknownAddressAlone(): void
+    {
+        $http = new FakeHttp([$this->found(null)]);
+        $this->provider($http)->unsubscribe('ada@example.org');
+
+        $this->assertCount(1, $http->requests);
+    }
+
     public function testReportsValidationErrorsAsPermanent(): void
     {
         $body = '{"result":"error","error":{"code":"validation_failed","description":"Validation failed","errors":[{"code":"email_invalid","description":"The email must be a valid email address."}]}}';

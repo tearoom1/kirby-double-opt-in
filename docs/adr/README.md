@@ -11,3 +11,4 @@ One file per decision. Status with date; a change gets a new ADR that marks the 
 | [0005](0005-honeypot-and-signed-time-instead-of-captcha.md) | Honeypot and a signed minimum fill-in time, no captcha | Proposed |
 | [0006](0006-confirm-on-the-form-page.md) | The link leads back to the form page, which confirms in the background; a button only without JavaScript | Accepted |
 | [0007](0007-providers-and-opt-in-modes.md) | Built-in providers, generic HTTP adapter, opt-in mode `plugin` or `provider`, nothing preset | Accepted |
+| [0008](0008-manage-subscription-page.md) | Manage page: link by mail through a POST, token, offered lists set, other groups kept | Accepted |

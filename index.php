@@ -34,6 +34,7 @@ load([
     'TearoomOne\\DoubleOptIn\\Providers\\HttpProvider'         => 'src/Providers/HttpProvider.php',
     'TearoomOne\\DoubleOptIn\\Providers\\MailchimpProvider'    => 'src/Providers/MailchimpProvider.php',
     'TearoomOne\\DoubleOptIn\\Providers\\MailerLiteProvider'   => 'src/Providers/MailerLiteProvider.php',
+    'TearoomOne\\DoubleOptIn\\Providers\\ManagesSubscribers'   => 'src/Providers/ManagesSubscribers.php',
     'TearoomOne\\DoubleOptIn\\Providers\\NeedsLists'           => 'src/Providers/NeedsLists.php',
     'TearoomOne\\DoubleOptIn\\Providers\\ProviderOptIn'        => 'src/Providers/ProviderOptIn.php',
     'TearoomOne\\DoubleOptIn\\Providers\\RapidmailProvider'    => 'src/Providers/RapidmailProvider.php',
@@ -70,6 +71,7 @@ Kirby::plugin('tearoom1/double-opt-in', [
         'fromName'      => null,          // sender name, default site title
         'replyTo'       => null,
         'expiry'        => 7,             // days until a pending signup and its link expire
+        'manageExpiry'  => 24,            // hours a link to the manage page stays valid (usable many times)
         'resendMinutes' => 10,            // a repeated signup within this time sends no new mail
         'minSeconds'    => 3,             // minimum fill-in time, 0 disables the timer
         'honeypot'      => 'website',     // name of the honeypot field
@@ -87,12 +89,16 @@ Kirby::plugin('tearoom1/double-opt-in', [
     'snippets' => [
         'double-opt-in/form'    => __DIR__ . '/snippets/form.php',
         'double-opt-in/confirm' => __DIR__ . '/snippets/confirm.php',
+        'double-opt-in/manage'  => __DIR__ . '/snippets/manage.php',
+        'double-opt-in/lists'   => __DIR__ . '/snippets/lists.php',
         'double-opt-in/status'  => __DIR__ . '/snippets/status.php',
         'double-opt-in/page'    => __DIR__ . '/snippets/page.php',
     ],
     'templates' => [
         'emails/double-opt-in/confirm'      => __DIR__ . '/templates/emails/confirm.text.php',
         'emails/double-opt-in/confirm.html' => __DIR__ . '/templates/emails/confirm.html.php',
+        'emails/double-opt-in/manage'       => __DIR__ . '/templates/emails/manage.text.php',
+        'emails/double-opt-in/manage.html'  => __DIR__ . '/templates/emails/manage.html.php',
     ],
     'translations' => [
         'de' => require __DIR__ . '/translations/de.php',

@@ -1,7 +1,8 @@
 /**
- * Kirby Double Opt-in: sends the signup form in the background, and
- * confirms a confirmation link as soon as the page loads. Link scanners
- * fetch the page but run no JavaScript, so they never confirm.
+ * Kirby Double Opt-in: sends the forms in the background, confirms a
+ * confirmation link and asks for a manage link as soon as the page loads.
+ * Link scanners fetch the page but run no JavaScript, so they never
+ * confirm and never trigger a mail.
  * Without JavaScript the form posts normally and the confirmation shows
  * a button; this script only enhances those flows.
  */
@@ -11,6 +12,7 @@
   function init(root) {
     var form = root.querySelector('form.doi-form');
     var confirmation = root.querySelector('form[data-doi-confirm]');
+    var auto = root.querySelector('form[data-doi-auto]');
     var status = root.querySelector('.doi-status');
 
     if (!status || !window.fetch || !window.FormData || root.hasAttribute('data-doi-ready')) {
@@ -23,6 +25,10 @@
       confirm(root, confirmation, status);
     }
 
+    if (auto) {
+      request(root, auto, status);
+    }
+
     if (!form) {
       return;
     }
@@ -30,32 +36,50 @@
     // The browser has validated the fields when this event fires
     form.addEventListener('submit', function (event) {
       event.preventDefault();
-      send(root, form, status);
+      send(root, form, status, event.submitter);
     });
   }
 
-  function send(root, form, status) {
-    var button = form.querySelector('[type="submit"]');
+  function send(root, form, status, submitter) {
+    var buttons = form.querySelectorAll('button');
 
     if (form.getAttribute('aria-busy') === 'true') {
       return;
     }
 
     form.setAttribute('aria-busy', 'true');
+    setDisabled(buttons, true);
 
-    if (button) {
-      button.disabled = true;
-    }
+    post(form, submitter)
+      .then(function (data) {
+        form.removeAttribute('aria-busy');
+        setDisabled(buttons, false);
+        show(root, form, status, data);
+      });
+  }
+
+  function setDisabled(buttons, disabled) {
+    Array.prototype.forEach.call(buttons, function (button) {
+      button.disabled = disabled;
+    });
+  }
+
+  // A link request from a page opened with ?email=: sent once on load
+  function request(root, form, status) {
+    setStatus(root, status, 'manage-sending', form.getAttribute('data-doi-busy'));
 
     post(form)
       .then(function (data) {
-        form.removeAttribute('aria-busy');
+        setStatus(root, status, data.state, data.message);
+        form.parentNode.removeChild(form);
+        status.focus({ preventScroll: true });
 
-        if (button) {
-          button.disabled = false;
+        // A reload shows the message instead of asking again
+        if (data.ok && window.history && window.URL) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('doi', data.state);
+          window.history.replaceState(null, '', url.toString());
         }
-
-        show(root, form, status, data);
       });
   }
 
@@ -79,10 +103,17 @@
       });
   }
 
-  function post(form) {
+  function post(form, submitter) {
+    var body = new FormData(form);
+
+    // The pressed button (Save or Unsubscribe) is not part of FormData(form)
+    if (submitter && submitter.name) {
+      body.append(submitter.name, submitter.value);
+    }
+
     return fetch(form.action, {
       method: 'POST',
-      body: new FormData(form),
+      body: body,
       headers: { Accept: 'application/json' },
       credentials: 'same-origin'
     })
@@ -108,8 +139,20 @@
 
     setStatus(root, status, data.state, data.message);
 
-    // Done: only the message stays
-    if (data.ok) {
+    // The manage form stays usable; unsubscribing clears its ticks
+    if (data.ok && form.hasAttribute('data-doi-keep')) {
+      if (data.state === 'unsubscribed') {
+        Array.prototype.forEach.call(form.querySelectorAll('input[type="checkbox"]'), function (box) {
+          box.checked = false;
+        });
+      }
+
+      status.focus();
+      return;
+    }
+
+    // Done, or the manage link expired: only the message stays
+    if (data.ok || data.state === 'manage-expired') {
       form.parentNode.removeChild(form);
       status.focus();
       return;

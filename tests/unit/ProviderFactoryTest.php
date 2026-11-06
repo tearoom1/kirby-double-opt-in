@@ -64,6 +64,23 @@ class ProviderFactoryTest extends TestCase
         $this->assertSame(['firstname' => 'Ada'], $line['fields']);
     }
 
+    public function testTheDryRunKeepsStateForTheManagePage(): void
+    {
+        $file     = $this->tempDir . '/logs/dry-run.log';
+        $provider = $this->make(['provider' => 'log', 'log' => ['file' => $file]]);
+
+        $this->assertNull($provider->find('ada@example.org'));
+
+        $provider->subscribe(new Subscriber('ada@example.org', [1, 2]));
+        $this->assertSame(['status' => 'active', 'groups' => [1, 2]], $provider->find('ADA@example.org'));
+
+        $provider->manage(new Subscriber('ada@example.org', [3]), [1, 3]);
+        $this->assertSame([2, 3], $provider->find('ada@example.org')['groups']);
+
+        $provider->unsubscribe('ada@example.org');
+        $this->assertSame('unsubscribed', $provider->find('ada@example.org')['status']);
+    }
+
     public function testSitesCanRegisterProviders(): void
     {
         $provider = $this->make([

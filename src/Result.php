@@ -7,7 +7,8 @@ namespace TearoomOne\DoubleOptIn;
  *
  * Signup states: sent, invalid, failed
  * Confirmation states: confirmed, already (confirmed before), expired, failed
- * Spam is reported as `sent`, so bots learn nothing.
+ * Manage states: manage-sent, saved, unsubscribed, manage-expired, failed, invalid
+ * Spam is reported as `sent` (or `manage-sent`), so bots learn nothing.
  */
 class Result
 {
@@ -19,13 +20,14 @@ class Result
         public readonly array $errors = [],
         public readonly string|null $returnUrl = null,
         public readonly string|null $language = null,
-        public readonly string|null $anchor = null
+        public readonly string|null $anchor = null,
+        public readonly string|null $email = null
     ) {
     }
 
     public function ok(): bool
     {
-        return in_array($this->state, ['sent', 'confirmed', 'already'], true);
+        return in_array($this->state, ['sent', 'confirmed', 'already', 'manage-sent', 'saved', 'unsubscribed'], true);
     }
 
     public function toArray(): array

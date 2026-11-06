@@ -174,13 +174,50 @@
   cursor: progress;
 }
 
+/* Manage page: Save and the quieter Unsubscribe from all */
+.doi-intro {
+  margin: 0;
+}
+
+.doi-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--doi-space-small) var(--doi-space);
+}
+
+.doi-unsubscribe {
+  padding: 0.6em 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.doi-unsubscribe:focus-visible {
+  outline: 2px solid var(--doi-accent);
+  outline-offset: 2px;
+}
+
+.doi-unsubscribe:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 /* Confirm button without JavaScript */
-.doi-confirm noscript {
+.doi-confirm noscript,
+.doi-manage-request noscript {
   display: grid;
   gap: var(--doi-space);
 }
 
 .doi-confirm ul,
-.doi-confirm p {
+.doi-confirm p,
+.doi-manage-request noscript p {
   margin: 0;
 }
