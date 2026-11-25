@@ -18,8 +18,8 @@ Pending entries expire after 7 days (configurable) and are cleaned up on every s
 
 ## Requirements
 
-- Kirby 5
-- PHP 8.2 or newer
+- Kirby 5 or 6
+- PHP 8.2 or newer (Kirby 6 itself needs PHP 8.3 or newer)
 - A working mail setup in Kirby (`email.transport`)
 
 ## Installation

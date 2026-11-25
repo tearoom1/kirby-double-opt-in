@@ -1,6 +1,6 @@
 # Kirby Double Opt-in
 
-Kirby 5 plugin: newsletter signup with double opt-in, lists chosen by the visitor, provider adapters (Infomaniak first). Open source, GitHub `tearoom1/kirby-double-opt-in`.
+Kirby 5 and 6 plugin: newsletter signup with double opt-in, lists chosen by the visitor, provider adapters (Infomaniak first). Open source, GitHub `tearoom1/kirby-double-opt-in`.
 
 ## Rules
 
