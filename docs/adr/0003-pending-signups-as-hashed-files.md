@@ -1,6 +1,6 @@
 # 0003 Pending signups as files named by the token hash
 
-Status: Proposed, 2026-11-05
+Status: Accepted, 2026-12-05 (user decision, Mathis); proposed 2026-11-05
 
 ## Options
 
