@@ -33,6 +33,8 @@
       return;
     }
 
+    initCaptcha(form);
+
     // The browser has validated the fields when this event fires
     form.addEventListener('submit', function (event) {
       event.preventDefault();
@@ -158,8 +160,11 @@
       return;
     }
 
+    // A captcha counts once: every answer that did not go through needs a new one
+    resetCaptcha(form);
+
     Object.keys(errors).forEach(function (name) {
-      var control = name === 'lists' ? form.querySelector('.doi-lists') : form.elements[name];
+      var control = name === 'lists' ? form.querySelector('.doi-lists') : name === 'captcha' ? captchaControl(form) : form.elements[name];
 
       if (!control || !control.id) {
         return;
@@ -170,8 +175,8 @@
       message.id = control.id + '-error';
       message.textContent = errors[name];
 
-      // Inside the fieldset, or after the input in its field wrapper
-      if (control.tagName === 'FIELDSET') {
+      // Inside the fieldset or the ALTCHA wrapper, or after the input in its field wrapper
+      if (control.tagName === 'FIELDSET' || control.hasAttribute('data-doi-captcha')) {
         control.appendChild(message);
       } else {
         control.parentNode.appendChild(message);
@@ -181,11 +186,59 @@
       control.setAttribute('aria-describedby', message.id);
 
       if (!first) {
-        first = control.tagName === 'FIELDSET' ? control.querySelector('input') : control;
+        first = control.tagName === 'FIELDSET' ? control.querySelector('input') : control.hasAttribute('data-doi-captcha') ? null : control;
       }
     });
 
     (first || status).focus();
+  }
+
+  // The image captcha gets a button for a new picture; it needs this script
+  function initCaptcha(form) {
+    var reload = form.querySelector('[data-doi-captcha-reload]');
+
+    if (!reload) {
+      return;
+    }
+
+    reload.hidden = false;
+    reload.addEventListener('click', function () {
+      newPicture(form);
+      form.elements.doi_captcha.focus();
+    });
+  }
+
+  function newPicture(form) {
+    var image = form.querySelector('[data-doi-captcha-src]');
+
+    if (image) {
+      image.src = image.getAttribute('data-doi-captcha-src') + '?t=' + Date.now();
+    }
+
+    if (form.elements.doi_captcha) {
+      form.elements.doi_captcha.value = '';
+    }
+  }
+
+  function resetCaptcha(form) {
+    var widget = form.querySelector('altcha-widget');
+
+    newPicture(form);
+
+    if (widget && typeof widget.reset === 'function') {
+      widget.reset();
+    }
+  }
+
+  // The text field of the image captcha, or the wrapper of the ALTCHA widget
+  function captchaControl(form) {
+    var wrapper = form.querySelector('[data-doi-captcha]');
+
+    if (!wrapper) {
+      return null;
+    }
+
+    return wrapper.getAttribute('data-doi-captcha') === 'image' ? form.elements.doi_captcha : wrapper;
   }
 
   function clearErrors(form) {

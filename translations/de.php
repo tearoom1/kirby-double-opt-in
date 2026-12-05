@@ -8,6 +8,9 @@ return [
     $p . 'form.optional'        => '(optional)',
     $p . 'form.submit'          => 'Anmelden',
     $p . 'form.honeypot'        => 'Dieses Feld bitte leer lassen',
+    $p . 'form.captcha'         => 'Zeichen im Bild',
+    $p . 'form.captcha.image'   => 'Bild mit Zeichen zum Abtippen',
+    $p . 'form.captcha.reload'  => 'Neues Bild',
 
     $p . 'field.name'           => 'Name',
     $p . 'field.firstname'      => 'Vorname',
@@ -26,6 +29,9 @@ return [
     $p . 'error.lists'          => 'Bitte wählen Sie mindestens einen Newsletter.',
     $p . 'error.required'       => 'Bitte ausfüllen: {field}.',
     $p . 'error.mail'           => 'Die Bestätigungs-E-Mail konnte nicht gesendet werden. Bitte versuchen Sie es später noch einmal.',
+    $p . 'error.captcha.image'  => 'Bitte tippen Sie die Zeichen aus dem Bild ab. Sind sie schwer zu lesen, holen Sie sich ein neues Bild.',
+    $p . 'error.captcha.altcha' => 'Bitte bestätigen Sie, dass Sie kein Roboter sind.',
+    $p . 'error.captcha.expired' => 'Die Prüfung ist abgelaufen. Bitte bestätigen Sie noch einmal, dass Sie kein Roboter sind.',
 
     $p . 'page.confirm.title'   => 'Anmeldung bestätigen',
     $p . 'page.confirm.text'    => 'Bitte bestätigen Sie, dass Sie Folgendes erhalten möchten:',

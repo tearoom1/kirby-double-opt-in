@@ -142,6 +142,50 @@
   opacity: 0.75;
 }
 
+/* Captcha: picture with a quiet "New picture" beside it, or the ALTCHA widget */
+.doi-captcha-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--doi-space-small) var(--doi-space);
+}
+
+.doi-captcha-picture > img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--doi-radius);
+}
+
+.doi-captcha-reload {
+  padding: 0.25em 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--doi-small);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.doi-captcha-reload:focus-visible {
+  outline: 2px solid var(--doi-accent);
+  outline-offset: 2px;
+}
+
+:where(.doi-captcha--image) input[type="text"] {
+  max-width: 12em;
+}
+
+.doi-captcha--altcha altcha-widget {
+  --altcha-color-base: transparent;
+  --altcha-color-base-content: currentColor;
+  --altcha-border-color: var(--doi-border);
+  --altcha-border-radius: var(--doi-radius);
+}
+
 /* The button */
 .doi-submit {
   justify-self: start;

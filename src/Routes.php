@@ -15,6 +15,7 @@ use Kirby\Http\Response;
  * GET  {prefix}/status/{state}  result of that fallback, safe to reload
  * POST {prefix}/manage/request  sends the link to the manage page
  * POST {prefix}/manage/save     saves the choice on the manage page
+ * GET  {prefix}/captcha         a new picture for the image captcha
  */
 class Routes
 {
@@ -44,6 +45,11 @@ class Routes
                 'pattern' => $prefix . '/manage/save',
                 'method'  => 'POST',
                 'action'  => fn () => Routes::manageSave(),
+            ],
+            [
+                'pattern' => $prefix . '/captcha',
+                'method'  => 'GET',
+                'action'  => fn () => Routes::captcha(),
             ],
             [
                 'pattern' => $prefix . '/status/(confirmed|already|expired|failed)',
@@ -83,6 +89,20 @@ class Routes
         }
 
         return Response::redirect($optIn->withQuery($optIn->absoluteUrl($target), $query, $optIn->safeAnchor($input['doi_anchor'] ?? null)), 303);
+    }
+
+    /**
+     * A new picture for the image captcha; nothing when the image captcha is off
+     */
+    public static function captcha(): Response|false
+    {
+        $captcha = OptIn::for(App::instance())->captcha;
+
+        if ($captcha->mode() !== 'image' || $captcha->problem() !== null) {
+            return false;
+        }
+
+        return $captcha->image();
     }
 
     public static function manageRequest(): Response

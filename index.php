@@ -16,6 +16,7 @@ use TearoomOne\DoubleOptIn\Routes;
 // Classes without Composer (git submodule or download)
 load([
     'TearoomOne\\DoubleOptIn\\Assets'                          => 'src/Assets.php',
+    'TearoomOne\\DoubleOptIn\\Captcha'                         => 'src/Captcha.php',
     'TearoomOne\\DoubleOptIn\\Config'                          => 'src/Config.php',
     'TearoomOne\\DoubleOptIn\\Fields'                          => 'src/Fields.php',
     'TearoomOne\\DoubleOptIn\\Lists'                           => 'src/Lists.php',
@@ -75,6 +76,8 @@ Kirby::plugin('tearoom1/double-opt-in', [
         'resendMinutes' => 10,            // a repeated signup within this time sends no new mail
         'minSeconds'    => 3,             // minimum fill-in time, 0 disables the timer
         'honeypot'      => 'website',     // name of the honeypot field
+        'captcha'       => false,         // false, 'image' (needs s1syphos/php-simple-captcha) or 'altcha' (needs akibeo/kirby-altcha)
+        'captchaImage'  => [],            // image captcha: width, height, length, charset
         'secret'        => null,          // signing secret, default a random one in the storage folder
         'storage'       => null,          // folder for pending signups, default storage/ or cache/ root + /double-opt-in
         'route'         => 'double-opt-in',
@@ -92,6 +95,7 @@ Kirby::plugin('tearoom1/double-opt-in', [
         'double-opt-in/manage'  => __DIR__ . '/snippets/manage.php',
         'double-opt-in/lists'   => __DIR__ . '/snippets/lists.php',
         'double-opt-in/status'  => __DIR__ . '/snippets/status.php',
+        'double-opt-in/captcha' => __DIR__ . '/snippets/captcha.php',
         'double-opt-in/page'    => __DIR__ . '/snippets/page.php',
     ],
     'templates' => [

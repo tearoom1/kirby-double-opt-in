@@ -8,6 +8,9 @@ return [
     $p . 'form.optional'        => '(facoltativo)',
     $p . 'form.submit'          => 'Iscriversi',
     $p . 'form.honeypot'        => 'Lasciare vuoto questo campo',
+    $p . 'form.captcha'         => 'Caratteri nell\'immagine',
+    $p . 'form.captcha.image'   => 'Immagine con caratteri da digitare',
+    $p . 'form.captcha.reload'  => 'Nuova immagine',
 
     $p . 'field.name'           => 'Nome',
     $p . 'field.firstname'      => 'Nome',
@@ -26,6 +29,9 @@ return [
     $p . 'error.lists'          => 'Scelga almeno una newsletter.',
     $p . 'error.required'       => 'Compili il campo: {field}.',
     $p . 'error.mail'           => 'Non è stato possibile inviare l\'e-mail di conferma. La preghiamo di riprovare più tardi.',
+    $p . 'error.captcha.image'  => 'Digiti i caratteri dell\'immagine. Se sono difficili da leggere, chieda una nuova immagine.',
+    $p . 'error.captcha.altcha' => 'Confermi di non essere un robot.',
+    $p . 'error.captcha.expired' => 'La verifica è scaduta. Confermi di nuovo di non essere un robot.',
 
     $p . 'page.confirm.title'   => 'Confermi l\'iscrizione',
     $p . 'page.confirm.text'    => 'La preghiamo di confermare che desidera ricevere:',

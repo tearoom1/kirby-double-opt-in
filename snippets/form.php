@@ -63,7 +63,7 @@ $errors = [];
 
 if ($state === 'invalid') {
     foreach (array_filter(explode(',', (string)get('doi_fields'))) as $name) {
-        if ($name === 'email' || $name === 'lists' || in_array($name, $shown, true)) {
+        if ($name === 'email' || $name === 'lists' || $name === 'captcha' || in_array($name, $shown, true)) {
             $errors[$name] = $optIn->errorMessage($name, $language);
         }
     }
@@ -174,6 +174,13 @@ $error = function (string $name, string $controlId) use ($errors): string {
         'error'    => $error('lists', $id . '-lists'),
     ]) ?>
     <?php endif ?>
+
+    <?php snippet('double-opt-in/captcha', [
+        'id'       => $id,
+        'language' => $language,
+        'invalid'  => $invalid('captcha', $id . ($optIn->captcha->mode() === 'image' ? '-captcha-input' : '-captcha')),
+        'error'    => $error('captcha', $id . ($optIn->captcha->mode() === 'image' ? '-captcha-input' : '-captcha')),
+    ]) ?>
 
     <button type="submit" class="doi-submit"><?= esc($submit ?? $texts->get('form.submit', $language)) ?></button>
   </form>

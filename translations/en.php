@@ -8,6 +8,9 @@ return [
     $p . 'form.optional'        => '(optional)',
     $p . 'form.submit'          => 'Subscribe',
     $p . 'form.honeypot'        => 'Please leave this field empty',
+    $p . 'form.captcha'         => 'Characters in the picture',
+    $p . 'form.captcha.image'   => 'Picture with characters to type',
+    $p . 'form.captcha.reload'  => 'New picture',
 
     $p . 'field.name'           => 'Name',
     $p . 'field.firstname'      => 'First name',
@@ -26,6 +29,9 @@ return [
     $p . 'error.lists'          => 'Please choose at least one newsletter.',
     $p . 'error.required'       => 'Please fill in: {field}.',
     $p . 'error.mail'           => 'The confirmation email could not be sent. Please try again later.',
+    $p . 'error.captcha.image'  => 'Please type the characters from the picture. If they are hard to read, ask for a new picture.',
+    $p . 'error.captcha.altcha' => 'Please confirm that you are not a robot.',
+    $p . 'error.captcha.expired' => 'The check has expired. Please confirm again that you are not a robot.',
 
     $p . 'page.confirm.title'   => 'Confirm your subscription',
     $p . 'page.confirm.text'    => 'Please confirm that you want to receive:',

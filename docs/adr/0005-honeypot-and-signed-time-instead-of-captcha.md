@@ -1,6 +1,6 @@
 # 0005 Honeypot and signed fill-in time, no captcha
 
-Status: Proposed, 2026-11-05 (no captcha: user requirement)
+Status: Accepted, 2026-12-05 (user decision, Mathis); proposed 2026-11-05. Extended by [0009](0009-optional-captcha.md): a captcha can be switched on per site, honeypot and timer stay.
 
 ## Decision
 

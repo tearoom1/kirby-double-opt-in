@@ -26,6 +26,7 @@ class OptIn
     public readonly PendingStore $store;
     public readonly PendingStore $manageStore;
     public readonly SpamGuard $spam;
+    public readonly Captcha $captcha;
 
     protected Provider|null $provider = null;
 
@@ -56,6 +57,7 @@ class OptIn
         $this->store  = new PendingStore($this->config->storageRoot());
         $this->manageStore = new PendingStore($this->config->storageRoot() . '/manage');
         $this->spam   = new SpamGuard($this->config);
+        $this->captcha = new Captcha($this->config);
     }
 
     /**
@@ -114,6 +116,12 @@ class OptIn
 
         if ($errors !== []) {
             return new Result('invalid', $errors, $returnUrl, $language);
+        }
+
+        // The captcha last, so a typo in another field does not use it up.
+        // Uniform forms (checkSpam false) are protected by Uniform's guards.
+        if (($options['checkSpam'] ?? true) === true && ($captchaError = $this->captcha->check($input)) !== null) {
+            return new Result('invalid', ['captcha' => $this->texts->get($captchaError, $language)], $returnUrl, $language);
         }
 
         $signup = new Signup($email, $chosen, $values, $language, $returnUrl, time(), $anchor);
@@ -191,6 +199,10 @@ class OptIn
             } elseif (($problem = $provider->optInProblem()) !== null) {
                 $problems[] = $problem;
             }
+        }
+
+        if (($problem = $this->captcha->problem()) !== null) {
+            $problems[] = $problem;
         }
 
         if ($provider instanceof NeedsLists && $this->lists->keys() === []) {
@@ -442,6 +454,7 @@ class OptIn
         return match ($field) {
             'email' => $this->texts->get('error.email', $language),
             'lists' => $this->texts->get('error.lists', $language),
+            'captcha' => $this->texts->get($this->captcha->mode() === 'altcha' ? 'error.captcha.altcha' : 'error.captcha.image', $language),
             default => $this->texts->get('error.required', $language, ['field' => $this->fields->label($field, $language)]),
         };
     }

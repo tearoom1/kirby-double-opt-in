@@ -13,7 +13,8 @@ news              export-ignore
 phpunit.xml.dist  export-ignore
 
 # Auto detect text files and perform LF normalization
-* text=autoAGENTS.md         export-ignore
+* text=auto
+AGENTS.md         export-ignore
 CLAUDE.md         export-ignore
 phpunit.xml       export-ignore
 docs              export-ignore

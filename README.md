@@ -7,7 +7,7 @@ Why: the embeddable forms of many newsletter services fix the groups per form, s
 ## How it works
 
 1. The form posts email, chosen lists and extra fields to `/double-opt-in/subscribe`.
-2. The plugin checks the honeypot and the minimum fill-in time, validates the input and stores the signup as a pending entry with a single-use token, outside the content folder.
+2. The plugin checks the honeypot and the minimum fill-in time (and the [captcha](#captcha), if you turn one on), validates the input and stores the signup as a pending entry with a single-use token, outside the content folder.
 3. It sends a confirmation mail through Kirby's mailer, in the visitor's language.
 4. The link in the mail leads back to the page with the form (`?doi_confirm=<token>#newsletter`). There the snippet confirms in the background as soon as the page loads and shows the result in the site's layout; the visitor clicks nothing. Mail scanners fetch links but run no JavaScript, so they never confirm. Without JavaScript the page shows one confirm button instead.
 5. On confirmation, the plugin maps lists to provider groups and fields to provider field keys, calls the provider and deletes the pending entry. A second click on the link says "already confirmed".
@@ -174,6 +174,8 @@ All options live under `tearoom1.double-opt-in`.
 | `resendMinutes` | `10` | A repeated signup for the same address within this time updates the pending entry without a new mail; the manage page sends at most one link per address within this time |
 | `minSeconds` | `3` | Minimum time between rendering and sending the form; `0` disables it |
 | `honeypot` | `'website'` | Name of the honeypot field |
+| `captcha` | `false` | `'image'` or `'altcha'`, see [Captcha](#captcha) |
+| `captchaImage` | `[]` | Image captcha: `width` (160), `height` (48), `length` (5), `charset` |
 | `secret` | `null` | Secret for signing the time field; by default a random one is created in the storage folder |
 | `storage` | see below | Folder for pending signups |
 | `route` | `'double-opt-in'` | Path prefix of the plugin routes |
@@ -244,6 +246,21 @@ Email is the only fixed field. Every other field is yours to define, and none is
 - `label`: a string or one per language; without it the plugin uses `tearoom1.double-opt-in.field.<name>` (included: `name`, `firstname`, `lastname`, `place`).
 
 Values are trimmed and cut to 200 characters. A plain string is short for the provider key: `'firstname' => 'FNAME'`.
+
+## Captcha
+
+Honeypot and fill-in time stop simple bots. If a bot keeps entering other people's addresses, those people get confirmation mails they never asked for, and your sender address can end up on spam lists. A captcha stops that. It is off by default; choose one per site:
+
+```php
+'tearoom1.double-opt-in' => [
+    'captcha' => 'altcha', // or 'image'
+],
+```
+
+- `'altcha'`: the visitor's browser solves a small proof-of-work task in the background ([ALTCHA](https://altcha.org)), nobody types anything, no third-party service, no cookie. Needs JavaScript. Install the plugin [`akibeo/kirby-altcha`](https://github.com/wdebusschere/kirby-altcha) (`composer require akibeo/kirby-altcha`) and give it a secret of at least 32 characters (`'akibeo.altcha' => ['secret' => '…']`, best in a host config that is not committed); its options (difficulty, widget look) apply here too. The widget speaks the form's language.
+- `'image'`: a picture with characters to type, with a "New picture" button when JavaScript runs. Works without JavaScript, but blind visitors cannot solve it. Needs `composer require s1syphos/php-simple-captcha` and PHP's GD extension. The picture comes from `/double-opt-in/captcha`; the answer is kept in Kirby's session and counts once.
+
+Both load outside the page, so a statically cached form page keeps working. The captcha is checked after the other fields, so a typo elsewhere does not use it up. If the chosen package or the ALTCHA secret is missing, the form shows this in debug mode and refuses signups instead of running unprotected. The manage page keeps only the honeypot, because its link request is sent as soon as the page opens. Uniform forms check the captcha themselves before the action (for ALTCHA: `altcha()->verify()` in the controller).
 
 ## Providers
 
@@ -571,7 +588,8 @@ It shows nothing unless the page was opened from a confirmation link. Without `r
 - Opening the link never confirms by itself: the form page confirms through a background request from its script, or through the button without JavaScript. Link scanners do neither. After confirming, the script removes the token from the address bar.
 - Return URLs are limited to your own site.
 - The fallback confirmation page sends `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`. On your own form page, the token is in the address until the script removes it; browsers send only the origin to other sites by default.
-- Spam submissions get the same answer as real ones.
+- Spam submissions (honeypot, timer) get the same answer as real ones. A wrong captcha answer gets an error, so a human can try again.
+- The image captcha uses Kirby's session (a cookie) only when its picture loads; ALTCHA uses neither a session nor a cookie.
 
 Delete expired entries from a cron job, if you want them gone without waiting for the next signup:
 

@@ -47,5 +47,13 @@ spl_autoload_register(function (string $class): void {
     }
 });
 
+// The ALTCHA plugin for the captcha tests: next to this one inside a Kirby
+// site, or installed by Composer into site/plugins of a standalone checkout
+foreach ([__DIR__ . '/../../kirby-altcha/index.php', __DIR__ . '/../site/plugins/kirby-altcha/index.php'] as $altcha) {
+    if (is_file($altcha) && \Kirby\Cms\App::plugin('akibeo/altcha') === null) {
+        require_once $altcha;
+    }
+}
+
 // Registers the plugin (options, routes, snippets, templates, translations)
 require_once __DIR__ . '/../index.php';
