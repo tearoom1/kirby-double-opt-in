@@ -1,4 +1,11 @@
-## 0.4.0 (2026-12-05)
+## [0.4.1](https://github.com/tearoom1/kirby-double-opt-in/compare/v0.4.0...v0.4.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* remove the invalid repository field from composer.json ([1cb0696](https://github.com/tearoom1/kirby-double-opt-in/commit/1cb0696afe66f72e1b2b300830ed3ecfdcc27d03))
+
+## [0.4.0](https://github.com/tearoom1/kirby-double-opt-in/compare/bf8969d5222cb8f2ffeb5986c84f99651c852e0d...v0.4.0) (2026-12-05)
 
 
 ### Features
